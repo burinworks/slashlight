@@ -79,7 +79,6 @@ struct AccessoryView: View {
 struct ResultRow: View {
     let row: PaletteModel.Row
     let selected: Bool
-    /// The main search: title and icon only, no subtitle or status pills. Shortcut keycaps stay.
     var plain = false
 
     private var subtitle: String? { plain ? nil : row.item.subtitle.flatMap { $0.isEmpty ? nil : $0 } }
@@ -119,7 +118,6 @@ struct ResultRow: View {
 struct GridTile: View {
     let row: PaletteModel.Row
     let selected: Bool
-    /// Many columns (emoji): small square tiles with a large glyph and no subtitle.
     var compact = false
 
     var body: some View {
@@ -149,7 +147,6 @@ struct GridTile: View {
     }
 }
 
-/// NSTextField wrapper: reliable first-responder control in a non-activating panel.
 struct SearchField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
@@ -188,7 +185,6 @@ struct SearchField: NSViewRepresentable {
     }
 }
 
-/// Slashlight's mark drawn flat: a rounded square with the slash cut through it. Follows the text colour.
 struct SlashlightGlyph: View {
     var size: CGFloat = 14
 

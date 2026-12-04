@@ -1,6 +1,5 @@
 import SlashlightSDK
 
-/// A complete out-of-process extension: type `/hello` or `/hello Alex` in Slashlight.
 final class HelloExtension: Extension {
     override var manifest: Manifest {
         Manifest(id: "hello", title: "Hello", subtitle: "Example out-of-process extension", icon: .symbol("hand.wave"))
@@ -18,7 +17,6 @@ final class HelloExtension: Extension {
             Item(id: "waves", title: "Pick a Wave", subtitle: "Grid sub-screen with Tab filters",
                  icon: .symbol("square.grid.3x3"), primary: Action("Open") { .push(Self.waves()) }),
         ]
-        // `/hello count` narrows to the demo screens; any other name is a greeting.
         let matching = demos.filter { !name.isEmpty && $0.title.localizedCaseInsensitiveContains(name) }
         if !matching.isEmpty { return [Section("Hello", matching)] }
         return [Section("Hello", [
@@ -33,7 +31,6 @@ final class HelloExtension: Extension {
         ] + demos)]
     }
 
-    /// A screen whose detail area gets one line per second, like a running command.
     private static func counter() -> ListView {
         let detail = DetailModel(text: "", isRunning: true)
         Task { @MainActor in

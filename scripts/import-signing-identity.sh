@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# CI: puts the release code-signing identity into a temporary keychain so scripts/build-app.sh can use it.
-# Reads SIGNING_P12 (base64 .p12) and SIGNING_P12_PASSWORD; writes SIGNING_IDENTITY to $GITHUB_ENV.
-# Without the secret (forks, first setup) the build stays ad-hoc signed and says so.
 set -euo pipefail
 NAME="Slashlight"
 if [[ -z "${SIGNING_P12:-}" ]]; then

@@ -1,8 +1,6 @@
 import AppKit
 import SlashlightKit
 
-/// Named text you can paste anywhere. Stored on disk, so it survives restarts.
-/// Placeholders expanded on use: {clipboard}, {date}, {time}.
 final class SnippetsExtension: Extension {
     struct Snippet: Codable {
         var id = UUID()
@@ -11,7 +9,6 @@ final class SnippetsExtension: Extension {
         var created = Date()
     }
 
-    /// Lets other built-ins (clipboard "Save as Snippet") add snippets.
     static weak var shared: SnippetsExtension?
 
     private var snippets: [Snippet] = []
@@ -22,7 +19,6 @@ final class SnippetsExtension: Extension {
 
     override var triggers: [Trigger] { [.command("snippets")] }
 
-    /// Shortcuts of this extension's item actions, listed in Settings → Hotkeys so they can be changed.
     override var hotkeys: [HotkeyAction] {
         [
          .itemAction("edit-text", title: "Edit Text", default: Shortcut("e", [.command, .shift])),
@@ -72,7 +68,6 @@ final class SnippetsExtension: Extension {
         return [Section("Snippets", list), Section("Create", create)]
     }
 
-    /// Multi-line editor for a snippet's text. ⌘↵ saves.
     private func editor(name: String, text: String? = nil, editing: UUID? = nil) -> ListView {
         let existing = text ?? snippets.first { $0.id == editing }?.text ?? ""
         return TextEditorScreen.make(title: editing == nil ? "New: \(name)" : "Edit: \(name)", icon: .symbol("text.badge.plus"),

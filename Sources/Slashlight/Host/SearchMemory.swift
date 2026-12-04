@@ -1,8 +1,5 @@
 import Foundation
 
-/// What you picked for what you typed ("his" → Clipboard History), so the next time the same or a similar query
-/// ranks it first. Like Alfred's knowledge: counts fade with a 30-day half-life, and a query also learns from
-/// longer and shorter ones ("hi" from "his", "hist" from "his"). Stays on this Mac.
 @MainActor
 final class SearchMemory {
     static let shared = SearchMemory(url: Paths.support.appendingPathComponent("search-memory.json"))
@@ -12,7 +9,6 @@ final class SearchMemory {
         var last: Date
     }
 
-    /// Typed query → item key ("apps|/Applications/Safari.app") → how often and when.
     private(set) var picks: [String: [String: Pick]]
     private let url: URL?
     private let halfLife: TimeInterval = 30 * 86_400
@@ -40,7 +36,6 @@ final class SearchMemory {
         save()
     }
 
-    /// Points to add to a result's score: 0 for something never picked, up to about 700 for a habit.
     func boost(query: String, key: String, now: Date = Date()) -> Int {
         let q = Self.normalize(query)
         guard !q.isEmpty else { return 0 }
@@ -49,8 +44,8 @@ final class SearchMemory {
             guard let p = items[key] else { continue }
             let w: Double
             if stored == q { w = 1 }
-            else if stored.hasPrefix(q) { w = 0.7 }   // typed "hi", picked it for "his"
-            else if q.hasPrefix(stored) { w = 0.5 }   // typed "hist", picked it for "his"
+            else if stored.hasPrefix(q) { w = 0.7 }
+            else if q.hasPrefix(stored) { w = 0.5 }
             else { continue }
             weight += w * decayed(p, now: now)
         }

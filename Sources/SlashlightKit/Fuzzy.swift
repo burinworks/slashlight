@@ -16,7 +16,6 @@ public enum Fuzzy {
             return score
         }
 
-        // Subsequence match ("vsc" → "Visual Studio Code").
         let chars = Array(t)
         var index = 0
         var last = -2
@@ -33,7 +32,6 @@ public enum Fuzzy {
         return score - chars.count
     }
 
-    /// Best score across several fields (title, keywords…).
     public static func score(_ query: String, _ fields: [String]) -> Int? {
         fields.compactMap { score(query, $0) }.max()
     }

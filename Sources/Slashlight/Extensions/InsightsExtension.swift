@@ -3,8 +3,6 @@ import Charts
 import SwiftUI
 import SlashlightKit
 
-/// Usage Insights: what you use Slashlight for, as a dashboard. The data never leaves this Mac.
-/// Turning the extension off in Settings also stops recording.
 final class InsightsExtension: Extension {
     override var manifest: Manifest {
         Manifest(id: "insights", title: "Usage Insights", subtitle: "What you use most, when, and how fast",
@@ -19,7 +17,6 @@ final class InsightsExtension: Extension {
     }
 
     override func search(_ query: Query) async throws -> [SlashlightKit.Section] {
-        // `/stats` and `/usage` find the dashboard too.
         guard query.mode == .command, ["stats", "usage", "analytics"].contains(where: { $0.hasPrefix(query.text.lowercased()) && query.text.count >= 2 })
         else { return [] }
         return [SlashlightKit.Section("Usage Insights", [
@@ -54,7 +51,7 @@ final class InsightsExtension: Extension {
             case ("escape", _), ("[", [.command]): palette.pop()
             default: return false
             }
-            palette.objectWillChange.send() // refresh the footer hints
+            palette.objectWillChange.send()
             return true
         }
         screen.attach(to: list)
@@ -63,7 +60,6 @@ final class InsightsExtension: Extension {
 
     @MainActor
     private static func extensionTitles() -> [String: String] {
-        // Everything you can open, plus the calculator (answers only). Not this extension: its rootView builds the dashboard.
         Dictionary(Host.shared.extensions.filter { $0.manifest.id != "insights" && ($0.rootView() != nil || $0.manifest.id == "calculator") }
             .map { ($0.manifest.id, $0.manifest.title) }, uniquingKeysWith: { a, _ in a })
     }

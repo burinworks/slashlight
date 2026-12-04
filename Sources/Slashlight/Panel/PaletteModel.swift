@@ -1,11 +1,9 @@
 import AppKit
 import SlashlightKit
 
-/// State of the panel: the screen stack, the query, results, selection and keyboard handling.
 @MainActor
 final class PaletteModel: ObservableObject {
     struct Screen {
-        /// `nil` = the root screen (default search, `/` commands, prefixes).
         var view: ListView?
         var extensionID: String?
         var text = ""
@@ -42,10 +40,8 @@ final class PaletteModel: ObservableObject {
     @Published var selection = 0
     @Published private(set) var filterIndex = 0
     @Published private(set) var isLoading = false
-    /// Filters for the root screen, derived from result sections ("All", "Applications", "Files"…).
     @Published private(set) var rootFilters: [String] = []
 
-    /// Set when the panel was opened by a hold-to-switch hotkey (⌥⇥): releasing it runs the selection.
     var holdModifier: Shortcut.Modifiers?
 
     private(set) var rows: [Row] = []
@@ -71,14 +67,11 @@ final class PaletteModel: ObservableObject {
 
     var placeholder: String { currentView?.placeholder ?? "Search apps and files, / for commands, > for terminal" }
 
-    // MARK: Navigation
-
     func reset() {
         cancelTasks()
         stack = [Screen()]
         filterIndex = 0
         holdModifier = nil
-        // The panel opens under a still mouse: keyboard first, until the mouse actually moves.
         lastMouse = NSEvent.mouseLocation
         if text.isEmpty { search() } else { text = "" }
     }
@@ -99,7 +92,6 @@ final class PaletteModel: ObservableObject {
         search(selecting: view.initialSelection)
     }
 
-    /// Shows a terminal tab, replacing the current screen when that is already a terminal.
     func showTerminal(_ session: TerminalSession) {
         TerminalManager.shared.shown(session)
         let isTerminal = EmbeddedScreen.of(currentView).map { e in TerminalManager.shared.sessions.contains { $0.embedded === e } } ?? false
@@ -122,7 +114,6 @@ final class PaletteModel: ObservableObject {
         search(selecting: current.selection)
     }
 
-    /// The Back key (Esc unless changed): back one screen, or close the panel from the main search.
     func back() {
         if stack.count > 1 { pop() } else { host.hide() }
     }
@@ -140,13 +131,10 @@ final class PaletteModel: ObservableObject {
     }
 
     private func setTextSilently(_ value: String) {
-        // Avoid the didSet search; callers run their own.
         suppressSearch = true
         text = value
         suppressSearch = false
     }
-
-    // MARK: Search
 
     func refresh() { search(selecting: selection) }
 
@@ -178,7 +166,6 @@ final class PaletteModel: ObservableObject {
             return
         }
 
-        // `/` lists commands only; extensions open by typing their name.
         if text.hasPrefix("/") {
             let cmd = String(text.dropFirst())
             let providers = host.extensions.filter { $0.triggers.contains(.commands) }
@@ -186,7 +173,6 @@ final class PaletteModel: ObservableObject {
                 listCommands(providers, gen: gen, keep: keep)
                 return
             }
-            // Your own commands first, then the other providers.
             stream(providers: providers.filter { $0.manifest.id == "commands" }, query: Query(text: cmd, mode: .command),
                    more: providers.filter { $0.manifest.id != "commands" }, gen: gen, keep: keep)
             return
@@ -200,8 +186,6 @@ final class PaletteModel: ObservableObject {
             }
         }
 
-        // Plain typing: quick answers and apps first, then extensions and commands whose name matches
-        // ("switch window", "left half"), then files and the web fallback.
         let late: Set<String> = ["files", "web-search"]
         let defaults = host.extensions.filter { $0.triggers.contains(.defaultSearch) }
         let query = Query(text: text, mode: .default)
@@ -224,8 +208,6 @@ final class PaletteModel: ObservableObject {
                gen: gen, keep: keep)
     }
 
-    /// Slashlight's own pages in plain search: "settings" or "preferences" lists Slashlight Settings next to
-    /// System Settings. Not a `/` command.
     static func slashlightResults(_ text: String) -> [(String?, Section)] {
         guard text.trimmingCharacters(in: .whitespaces).count >= 3,
               let score = Fuzzy.score(text, ["\(BuildInfo.name) Settings", "Slashlight Settings", "Settings", "Preferences"]), score >= Self.nameMatch
@@ -236,7 +218,6 @@ final class PaletteModel: ObservableObject {
         ]))]
     }
 
-    /// Bare `/`: every command, the most recently used first, then in the order the extensions list them.
     private func listCommands(_ providers: [Extension], gen: Int, keep: Int) {
         isLoading = true
         tasks.append(Task {
@@ -262,13 +243,11 @@ final class PaletteModel: ObservableObject {
         })
     }
 
-    /// A name counts as matching typed text in the root search only when it contains it, not by subsequence.
     private static let nameMatch = 400
 
     private struct Job {
         let ext: Extension
         let query: Query
-        /// When set, keep only items whose title contains the query, at most this many.
         var nameMatchesOnly: Int?
     }
 
@@ -278,7 +257,6 @@ final class PaletteModel: ObservableObject {
                after: more.map { Job(ext: $0, query: query) }, gen: gen, keep: keep)
     }
 
-    /// Runs jobs concurrently; results appear as each finishes, in job order with `fixed` in between.
     private func stream(_ before: [Job], fixed: [(String?, Section)], after: [Job], gen: Int, keep: Int) {
         let all = before + after
         var parts = [[(String?, Section)]?](repeating: nil, count: all.count)
@@ -309,7 +287,6 @@ final class PaletteModel: ObservableObject {
         }
     }
 
-    /// Plain typing in the main search: results are ordered across extensions by `RootRanking`.
     private var ranksRoot = false
 
     private func publish(_ parts: [(String?, Section)], selecting keep: Int) {
@@ -369,8 +346,6 @@ final class PaletteModel: ObservableObject {
         isLoading = false
     }
 
-    // MARK: Root content
-
     private func commandName(_ ext: Extension) -> String? {
         for case .command(let name) in ext.triggers { return name }
         return nil
@@ -385,21 +360,18 @@ final class PaletteModel: ObservableObject {
                     })
     }
 
-    /// Items shown under Recent, rebuilt by their extensions each time the panel opens. Key: "extension|item".
     private var recentItems: [String: Item] = [:]
     private static let recentLimit = 5
 
     private func recentPicks() -> [RecentsList.Pick] {
         Recents.list.home(limit: Self.recentLimit) { id in
             guard let ext = self.host.ext(id) else { return nil }
-            // An extension with no screen can only show items.
             if ext.manifest.recents == .wholeExtension && ext.rootView() == nil { return nil }
             return ext.manifest.recents
         }
     }
 
     private func home() -> [(String?, Section)] {
-        // Recently used extensions and items, then every extension A to Z.
         var parts: [(String?, Section)] = recentPicks().compactMap { pick in
             switch pick {
             case .wholeExtension(let id):
@@ -420,7 +392,6 @@ final class PaletteModel: ObservableObject {
         return parts
     }
 
-    /// Asks each extension for the items under Recent, then shows them if the home screen is still up.
     private func resolveRecents(gen: Int) {
         let wanted = recentPicks().compactMap { pick -> (String, String, String)? in
             if case .item(let ext, let id, let title) = pick { return (ext, id, title) }
@@ -434,7 +405,6 @@ final class PaletteModel: ObservableObject {
                 guard gen == self.generation, !Task.isCancelled else { return }
             }
             self.recentItems = fresh
-            // Row ids stay the same, so items shown from the last open are replaced in place.
             self.publish(self.home(), selecting: self.selection)
         })
     }
@@ -449,11 +419,7 @@ final class PaletteModel: ObservableObject {
         }))]
     }
 
-    // MARK: Running actions
-
-    /// How the next action was triggered, for usage insights; anything not set elsewhere is a key press.
     private var pendingInput: UsageEvent.Input?
-    /// The ⌘K screen and the item it belongs to, so its actions are recorded against that item.
     private weak var actionsMenu: ListView?
     private var actionsMenuItem: String?
 
@@ -461,11 +427,9 @@ final class PaletteModel: ObservableObject {
         let extensionID = row?.extensionID ?? current.extensionID
         let fromMenu = actionsMenu != nil && actionsMenu === currentView
         if let id = extensionID, let ext = host.ext(id) {
-            // Opening an extension from the list counts as using the extension, not one of its items.
             let item = row.flatMap { $0.item.id.hasSuffix("open-\(id)") || fromMenu ? nil : ($0.item.id, $0.item.title) }
             Recents.record(ext: id, item: item, mode: ext.manifest.recents)
         }
-        // Learn what was picked for what was typed, so it ranks first next time.
         if currentView == nil, !fromMenu, let row, !text.trimmingCharacters(in: .whitespaces).isEmpty, !text.hasPrefix("/") {
             SearchMemory.shared.record(query: text, key: RootRanking.key(row.extensionID, row.item))
         }
@@ -482,7 +446,6 @@ final class PaletteModel: ObservableObject {
         }
     }
 
-    /// Applies what an action returned: a hotkey's, or a row's.
     func apply(_ outcome: Outcome, extensionID: String?) { handle(outcome, extensionID: extensionID) }
 
     private func handle(_ outcome: Outcome, extensionID: String?) {
@@ -530,8 +493,6 @@ final class PaletteModel: ObservableObject {
         push(view, extensionID: row.extensionID)
     }
 
-    // MARK: Input
-
     func move(_ delta: Int) {
         guard !rows.isEmpty else { return }
         selection = (selection + delta + rows.count) % rows.count
@@ -545,8 +506,6 @@ final class PaletteModel: ObservableObject {
     }
 
     func hover(_ index: Int) {
-        // Only a mouse that moved picks the row: not the panel opening under it, and not the list scrolling under it.
-        // After a move, ↑↓ continue from the row the mouse picked.
         let loc = NSEvent.mouseLocation
         guard loc != lastMouse else { return }
         lastMouse = loc
@@ -559,7 +518,6 @@ final class PaletteModel: ObservableObject {
         if NSEvent.modifierFlags.contains(.command) { runSecondary() } else { runPrimary(index) }
     }
 
-    /// Returns true when the key was handled and must not reach the text field.
     func handleKey(_ event: NSEvent) -> Bool {
         let mods = Shortcut.Modifiers(event.modifierFlags)
         let key = KeyCodes.key(for: event)
@@ -568,7 +526,6 @@ final class PaletteModel: ObservableObject {
         if editingShortcut(key, mods) { return true }
 
         let pressed = Shortcut(key, mods)
-        // "> npm test": the terminal's New tab key starts a tab right from the search bar.
         if text.hasPrefix(">"), pressed == TerminalExtension.key("new-tab") {
             showTerminal(TerminalManager.shared.start(command: nil))
             return true
@@ -617,9 +574,6 @@ final class PaletteModel: ObservableObject {
         }
     }
 
-    // MARK: Footer
-
-    /// The app has no Edit menu (it lives in the menu bar only), so standard editing keys are sent by hand.
     private func editingShortcut(_ key: String, _ mods: Shortcut.Modifiers) -> Bool {
         let selectors: [String: Selector] = [
             "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)),
@@ -630,7 +584,6 @@ final class PaletteModel: ObservableObject {
         return false
     }
 
-    /// The Back key as the header and footer show it.
     var backKey: String { host.hotkeyBindings.first { $0.id == "slashlight/back" }?.shortcut?.display ?? "esc" }
 
     var hints: [Hint] {

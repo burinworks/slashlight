@@ -2,15 +2,15 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    target-branch: test # new work lands on test first
+    target-branch: test
     schedule:
       interval: weekly
-    cooldown: # let a new release settle for a week before adopting it
+    cooldown:
       default-days: 7
   - package-ecosystem: swift
     directory: /
-    target-branch: test # new work lands on test first
+    target-branch: test
     schedule:
       interval: weekly
-    cooldown: # let a new release settle for a week before adopting it
+    cooldown:
       default-days: 7

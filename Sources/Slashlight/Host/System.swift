@@ -11,9 +11,7 @@ enum Paths {
             return url
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        // Each channel keeps its own settings, history and extensions: "Slashlight", "Slashlight Test", "Slashlight Dev".
         let url = base.appendingPathComponent(BuildInfo.name, isDirectory: true)
-        // The app was called My Spotlight before; carry its settings, commands and snippets over once.
         let old = base.appendingPathComponent("MySpotlight", isDirectory: true)
         if BuildInfo.name == "Slashlight", !FileManager.default.fileExists(atPath: url.path), FileManager.default.fileExists(atPath: old.path) {
             try? FileManager.default.moveItem(at: old, to: url)
@@ -29,13 +27,9 @@ enum Paths {
     static var approvals: URL { support.appendingPathComponent("permissions.json") }
 }
 
-/// Extension ids, most recently used first. Used to sort the home screen.
-/// What the user used, newest first: extensions they opened and items they ran.
-/// Drives the home screen's Recent section and the order of `/` commands.
 struct RecentsList: Equatable {
     struct Entry: Codable, Equatable {
         var ext: String
-        /// Nil when the extension itself was opened.
         var item: String?
         var title: String?
         var date: Date
@@ -61,7 +55,6 @@ struct RecentsList: Equatable {
         entries.first { $0.ext == ext && $0.item == item }?.date
     }
 
-    /// The home screen's Recent rows, newest first. Each extension decides whether its items or the extension itself appear.
     func home(limit: Int, mode: (String) -> RecentsMode?) -> [Pick] {
         var out: [Pick] = []
         for e in entries where out.count < limit {
@@ -79,12 +72,10 @@ struct RecentsList: Equatable {
     }
 }
 
-/// The saved `RecentsList`.
 @MainActor
 enum Recents {
     private(set) static var list: RecentsList = load()
 
-    /// Only an extension in `.actions` mode keeps item titles: other items are content (clipboard text) and are not written to disk.
     static func record(ext: String, item: (id: String, title: String)?, mode: RecentsMode) {
         guard mode != .hidden else { return }
         let keep = mode == .actions ? item : nil
@@ -96,7 +87,6 @@ enum Recents {
         if let data = try? Data(contentsOf: Paths.recents), let entries = try? JSONDecoder().decode([RecentsList.Entry].self, from: data) {
             return RecentsList(entries: entries)
         }
-        // Before 0.4: a list of extension ids, newest first.
         let ids = (try? Data(contentsOf: Paths.recentExtensions)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
         let now = Date()
         return RecentsList(entries: ids.enumerated().map { .init(ext: $1, date: now.addingTimeInterval(-Double($0))) })
@@ -108,12 +98,10 @@ enum Permissions {
         switch p {
         case .accessibility: return AXIsProcessTrusted()
         case .screenRecording: return CGPreflightScreenCaptureAccess() || canReadOtherWindowTitles()
-        case .automation: return true // asked by macOS on first AppleScript call
+        case .automation: return true
         }
     }
 
-    /// `CGPreflightScreenCaptureAccess` keeps its first answer until the app restarts. Other apps' window titles
-    /// become readable as soon as Screen Recording is granted, so they show the change live.
     private static func canReadOtherWindowTitles() -> Bool {
         let me = ProcessInfo.processInfo.processIdentifier
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -125,8 +113,6 @@ enum Permissions {
         }
     }
 
-    /// For a switch that is on in System Settings but does nothing: that entry belongs to an earlier copy of
-    /// Slashlight (macOS matches the exact build). Removes Slashlight's entry, then asks again for this copy.
     static func reset(_ p: Permission) {
         let service: String
         switch p {
@@ -142,7 +128,6 @@ enum Permissions {
         request(p)
     }
 
-    /// What to tell someone whose switch is on but not taking effect.
     static let staleHint = "Already on in System Settings? That switch can belong to an earlier copy of Slashlight. Reset removes it and asks again for this copy."
 
     static func request(_ p: Permission) {
@@ -179,44 +164,29 @@ enum Permissions {
     }
 }
 
-/// `~/Library/Application Support/Slashlight/settings.json`
 struct Settings: Codable, Equatable {
     var hotkey: String = "opt+space"
-    /// Keys the user changed in Settings → Hotkeys, by "<extension id>/<action id>" ("slashlight/back" for the
-    /// panel's own keys). An empty string means the user cleared the key.
     var hotkeys: [String: String] = [:]
     var windowManagementHotkeys: Bool = true
-    /// "system" | "light" | "dark"
     var appearance: String = "system"
-    /// Panel background: 0.5 (see-through) to 1 (solid), and whether what shows through is blurred.
     var panelOpacity: Double = 0.85
     var panelBlur: Bool = true
-    /// Manifest ids of extensions that are turned off.
     var disabledExtensions: [String] = []
-    /// Download and install updates in the background (Sparkle's automatic updates).
     var autoInstallUpdates: Bool = true
-    /// Offer beta builds as well as stable ones.
     var betaUpdates: Bool = false
-    /// False until the welcome tour has been finished or closed once.
     var onboardingCompleted: Bool = false
-    /// Which copy of the app last ran (`Install.marker`); a different one means it was installed again.
     var installMarker: String?
-    /// Set just before an update replaces the app, so the updated copy is not taken for a new installation.
     var updateInstalling: Bool = false
-    /// Save clipboard history (encrypted) so it survives quitting and updates.
     var clipboardKeepHistory: Bool = true
-    /// Entries older than this many days are forgotten; 0 keeps them until the 300-entry limit.
     var clipboardForgetAfterDays: Int = 30
 
     init() {}
 
-    // Missing keys keep their defaults, so older settings files still load.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Settings()
         hotkey = try c.decodeIfPresent(String.self, forKey: .hotkey) ?? d.hotkey
         hotkeys = try c.decodeIfPresent([String: String].self, forKey: .hotkeys) ?? d.hotkeys
-        // Before Settings → Hotkeys, the window switcher had a setting of its own.
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
         if hotkeys["window-switcher/switch"] == nil,
            let old = try legacy.decodeIfPresent(String.self, forKey: .windowSwitcherHotkey), old != "opt+tab" {
@@ -229,7 +199,6 @@ struct Settings: Codable, Equatable {
         disabledExtensions = try c.decodeIfPresent([String].self, forKey: .disabledExtensions) ?? d.disabledExtensions
         autoInstallUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoInstallUpdates) ?? d.autoInstallUpdates
         betaUpdates = try c.decodeIfPresent(Bool.self, forKey: .betaUpdates) ?? d.betaUpdates
-        // A settings file from before the tour existed belongs to someone who has already set the app up.
         onboardingCompleted = try c.decodeIfPresent(Bool.self, forKey: .onboardingCompleted) ?? true
         installMarker = try c.decodeIfPresent(String.self, forKey: .installMarker)
         updateInstalling = try c.decodeIfPresent(Bool.self, forKey: .updateInstalling) ?? false
@@ -267,7 +236,6 @@ struct Settings: Codable, Equatable {
 }
 
 enum Shell {
-    /// Runs `command` through the user's login shell and returns combined output.
     static func run(_ command: String, timeout: TimeInterval = 30) async -> (status: Int32, output: String) {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -310,7 +278,6 @@ enum Shell {
 }
 
 enum Keyboard {
-    /// Posts ⌘V to whatever app is frontmost.
     static func pressPaste() {
         let src = CGEventSource(stateID: .combinedSessionState)
         let down = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true)

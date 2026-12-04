@@ -32,7 +32,6 @@ struct HotkeyTests {
         #expect(HotkeyMap.isAllowed(Shortcut("v", [.command, .option]), scope: .global))
         #expect(!HotkeyMap.isAllowed(Shortcut("v", .shift), scope: .global))
         #expect(!HotkeyMap.isAllowed(Shortcut("escape"), scope: .global))
-        // Esc is always Back.
         #expect(!HotkeyMap.isAllowed(Shortcut("escape"), scope: .system))
         #expect(ReservedKeys.standardReason(Shortcut("escape"), scope: .local) == "esc always goes back")
         #expect(HotkeyMap.isAllowed(Shortcut("f5"), scope: .local))
@@ -48,32 +47,24 @@ struct HotkeyTests {
             binding("apps", "open", .global, "cmd+opt+p"),
             binding("files", "find", .local, "cmd+opt+p"),
         ]
-        // Two extensions' local keys are never live together.
         #expect(HotkeyMap.conflicts(of: all[1], in: all).isEmpty)
-        // A local key shadowed by Slashlight's own.
         #expect(HotkeyMap.conflicts(of: all[3], in: all).map(\.id) == ["slashlight/back"])
-        // A global key is live everywhere.
         #expect(HotkeyMap.conflicts(of: all[4], in: all).map(\.id) == ["files/find"])
-        // No key, no clash.
         #expect(HotkeyMap.conflicts(of: binding("x", "y", .global, nil), in: all).isEmpty)
     }
 
     @Test func everyAppsKeysAreOffLimits() {
-        // ⌘C copies in every app: never a global key, and not a panel key either (the search field needs it).
         #expect(ReservedKeys.standardReason(Shortcut("c", .command), scope: .global) == "⌘C is Copy in every app")
         #expect(ReservedKeys.standardReason(Shortcut("c", .command), scope: .local) != nil)
-        // ⌘Q quits other apps, but inside the panel it is free to use.
         #expect(ReservedKeys.standardReason(Shortcut("q", .command), scope: .global) != nil)
         #expect(ReservedKeys.standardReason(Shortcut("q", .command), scope: .local) == nil)
         #expect(ReservedKeys.standardReason(Shortcut("v", [.command, .option]), scope: .global) == nil)
-        // Slashlight's own defaults don't trip over the list.
         for key in SystemHotkey.allCases where key != .settings && key != .back {
             #expect(ReservedKeys.standardReason(key.defaultShortcut, scope: .system) == nil, "\(key)")
         }
     }
 
     @Test func macOSShortcutsAreReadWithoutCrashing() {
-        // Whatever this Mac has turned on; every entry needs a key Slashlight can name.
         for (s, name) in ReservedKeys.macOS {
             #expect(!name.isEmpty)
             #expect(KeyCodes.code(for: s.key) != nil)
@@ -94,7 +85,6 @@ struct HotkeyTests {
     @Test func itemActionKeysAreListedAndKeepTheirAction() {
         let a = HotkeyAction.itemAction("copy-path", title: "Copy Path", default: Shortcut("c", [.command, .shift]))
         #expect(a.id == "item:copy-path" && a.itemActionID == "copy-path" && a.scope == .local)
-        // The id an Action gets from its title is what the declaration names.
         #expect(Action("Copy Path") { .stay }.id == "copy-path")
         #expect(Action("Set Hotkey…") { .stay }.id == "set-hotkey…")
     }

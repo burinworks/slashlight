@@ -1,23 +1,16 @@
 import AppKit
 import Combine
 
-// MARK: - Query
-
 public struct Query {
     public enum Mode: Equatable {
-        /// Plain text typed into the bar.
         case `default`
-        /// Text after a leading `/`.
         case command
-        /// Text after this extension's prefix trigger.
         case prefix(String)
-        /// Inside the extension's own screen.
         case scoped
     }
 
     public var text: String
     public var mode: Mode
-    /// The active Tab filter, if the current screen declares `filters`.
     public var filter: String?
 
     public init(text: String, mode: Mode, filter: String? = nil) {
@@ -28,8 +21,6 @@ public struct Query {
 
     public var isEmpty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 }
-
-// MARK: - Results
 
 public struct Section {
     public var title: String
@@ -85,29 +76,20 @@ public struct Action {
     }
 }
 
-/// What the host does after an action ran.
 public enum Outcome {
-    /// Hide the panel.
     case close
-    /// Keep the panel open and re-run the search.
     case stay
-    /// Navigate into a sub-screen. ⌫ on an empty bar comes back.
     case push(ListView)
-    /// Go back one screen.
     case pop
-    /// Hide the panel and show a short toast.
     case hud(String)
     /// Hide the panel, put the text on the clipboard and press ⌘V in the frontmost app.
     case paste(String)
 }
 
 public enum Icon {
-    /// SF Symbol name.
     case symbol(String)
-    /// Finder icon of the file or app at this path.
     case file(String)
     case image(NSImage)
-    /// A short string (emoji, letter).
     case text(String)
 }
 
@@ -120,8 +102,6 @@ public enum Accessory {
 public enum Tint: String, Codable {
     case blue, green, orange, red, gray
 }
-
-// MARK: - Shortcut
 
 public struct Shortcut: Hashable {
     public struct Modifiers: OptionSet, Hashable {
@@ -145,7 +125,6 @@ public struct Shortcut: Hashable {
     public static let primary = Shortcut("return")
     public static let secondary = Shortcut("return", .command)
 
-    /// "⌃⌥⌘⇧K"-style label, in the order macOS menus use.
     public var display: String {
         var s = ""
         if modifiers.contains(.control) { s += "⌃" }
@@ -160,7 +139,6 @@ public struct Shortcut: Hashable {
         "left": "←", "right": "→", "up": "↑", "down": "↓",
     ]
 
-    /// Parses "cmd+shift+p", "ctrl+opt+left".
     public init?(string: String) {
         var mods: Modifiers = []
         var key: String?
@@ -187,14 +165,10 @@ public struct Shortcut: Hashable {
     }
 }
 
-// MARK: - Screens
-
-/// A screen pushed onto the panel: a searchable list, optionally with a live text area above it.
 @MainActor
 public final class ListView {
     public enum Layout: Equatable {
         case list
-        /// Large tiles (window thumbnails). ← → move by one, ↑ ↓ by a row.
         case grid(columns: Int)
     }
 
@@ -204,11 +178,8 @@ public final class ListView {
     public var layout: Layout
     /// Tab cycles through these; the active one arrives as `query.filter`.
     public var filters: [String]
-    /// Text pre-filled in the bar when the screen opens.
     public var initialText: String
-    /// Row selected when the screen opens.
     public var initialSelection: Int
-    /// Live text shown above the list (terminal output, previews).
     public var detail: DetailModel?
     public var search: @MainActor (Query) async throws -> [Section]
 

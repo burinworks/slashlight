@@ -21,7 +21,7 @@ public enum ExtensionRunner {
                 }
                 Task { @MainActor in await host.handle(request) }
             }
-            exit(0) // stdin closed: the host is gone.
+            exit(0)
         }
         MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.prohibited) }
         RunLoop.main.run()
@@ -138,8 +138,6 @@ final class StdioHost: ExtensionContext {
         }
     }
 
-    // MARK: Pushed screens
-
     private func register(_ view: ListView) -> Wire.WView {
         let id = "v\(nextViewID)"
         nextViewID += 1
@@ -173,7 +171,6 @@ final class StdioHost: ExtensionContext {
                           detail: view.detail?.text, running: view.detail?.isRunning)
     }
 
-    /// Marks the screen as recently used.
     private func touch(_ id: String) -> PushedView? {
         guard let pushed = views[id] else { return nil }
         viewOrder.removeAll { $0 == id }
@@ -196,8 +193,6 @@ final class StdioHost: ExtensionContext {
         FileHandle.standardOutput.write(data)
     }
 
-    // MARK: ExtensionContext
-
     func storage(_ kind: StorageKind) -> KeyValueStorage {
         switch kind {
         case .ephemeral: return memory
@@ -219,7 +214,6 @@ final class StdioHost: ExtensionContext {
     func close() { send(Wire.Message(type: "outcome", outcome: .init(type: "close"))) }
 }
 
-/// A `ListView` the extension pushed, with the items its last searches returned (for `run`).
 @MainActor
 final class PushedView {
     let view: ListView

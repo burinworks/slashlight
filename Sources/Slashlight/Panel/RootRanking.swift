@@ -1,15 +1,5 @@
 import SlashlightKit
 
-/// Orders the main search's results across extensions. Each extension still ranks its own list; this decides
-/// which list comes first and which single result is the Top Hit.
-///
-/// A result's score is
-/// - how well its name matches (`Fuzzy.score`: the whole name, then its start, then the start of a word, then
-///   anywhere; "his" scores far higher in "Clipboard *His*tory" than in "About T*his* Mac"),
-/// - plus what you picked before for this query (`SearchMemory`),
-/// - plus a small preference by kind: an answer (the calculator) always wins, extensions and commands come
-///   slightly before apps, files well after them (a file's name often starts with any word you type), and the
-///   web search is never the Top Hit and always last.
 enum RootRanking {
     static let topHit = "Top Hit"
 
@@ -19,13 +9,12 @@ enum RootRanking {
         switch extensionID {
         case "calculator": return 3000
         case "web-search": return -100_000
-        case "files": return -400 // a file wins only once you have picked it before
+        case "files": return -400
         case "apps": return 0
         default: return section == "Extensions" ? 120 : 60
         }
     }
 
-    /// A result the extension returned without its name matching (a keyword, a path) still counts as a match.
     static func matchScore(_ query: String, _ item: Item) -> Int {
         Fuzzy.score(query, item.title) ?? 300
     }
@@ -34,8 +23,6 @@ enum RootRanking {
         matchScore(query, item) + prior(extensionID: extensionID, section: section) + boost(key(extensionID, item))
     }
 
-    /// Sorts each list by score, orders the lists by their best result (the web last), and, when `topHit` is set,
-    /// lifts the best result into a Top Hit section of its own.
     static func rank(_ parts: [(String?, Section)], query: String, topHit: Bool, boost: (String) -> Int) -> [(String?, Section)] {
         var lists: [(ext: String?, section: Section, best: Int, order: Int)] = []
         for (i, (ext, section)) in parts.enumerated() where !section.items.isEmpty {
@@ -46,7 +33,6 @@ enum RootRanking {
             s.items = scored.map(\.item)
             lists.append((ext, s, scored.first?.score ?? .min, i))
         }
-        // Lists sharing a title (one "Extensions" list per extension) stay together, so each title shows once.
         var groupBest: [String: Int] = [:]
         var groupOrder: [String: Int] = [:]
         for l in lists {
