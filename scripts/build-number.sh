@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Prints the build number of HEAD: every pull request merged into test adds one. It is the length of test's
-# first-parent history up to the newest test commit that HEAD contains, so a beta or stable release promoted
-# from test keeps that test build's number, and a pull request build shows the number of the test it is based on.
-# Needs the test branch (origin/test, or a local test); without it, counts HEAD's own first-parent history.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REF=""

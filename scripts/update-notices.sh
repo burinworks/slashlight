@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Writes Resources/ThirdPartyNotices.txt from the licenses of what ships inside Slashlight.app (SwiftTerm, linked
-# into the binary, and Sparkle.framework). Run after `swift package resolve` when a dependency changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SWIFTTERM=.build/checkouts/SwiftTerm/LICENSE

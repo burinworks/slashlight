@@ -2,7 +2,6 @@ import AppKit
 import SlashlightKit
 import SwiftUI
 
-/// The Settings window (⌘, in the panel, or the menu bar icon → Settings…).
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     static let shared = SettingsWindowController()
@@ -35,7 +34,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    /// Debug aid for `--settings --snapshot-settings out.png`.
     func snapshot(to path: String) {
         guard let view = window?.contentView?.superview ?? window?.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -44,7 +42,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Drop the view so its timers stop; it is rebuilt with fresh state next time.
         window = nil
         model = nil
     }
@@ -58,9 +55,7 @@ final class SettingsModel: ObservableObject {
     @Published var loginItem = LoginItem.isEnabled
     @Published var extensionsVersion = 0
     @Published var tab = SettingsTab.general
-    /// The Hotkeys tab's search, so "Set Hotkey…" on a command can open the tab on that command.
     @Published var hotkeyFilter = ""
-    /// For the ⌘Space choice: whether Spotlight still has it.
     @Published var spotlightOwnsCommandSpace = SpotlightShortcut.ownsCommandSpace
     private var timer: Timer?
 
@@ -68,7 +63,6 @@ final class SettingsModel: ObservableObject {
         self.host = host
         settings = host.settings
         refreshPermissions()
-        // Permissions are granted in System Settings; poll so the window reflects them without reopening.
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPermissions() }
         }
@@ -83,7 +77,6 @@ final class SettingsModel: ObservableObject {
         let spotlight = SpotlightShortcut.ownsCommandSpace
         if spotlight != spotlightOwnsCommandSpace {
             spotlightOwnsCommandSpace = spotlight
-            // ⌘Space was skipped while Spotlight had it; take it now (or let it go).
             host.registerHotkeys()
         }
     }
@@ -94,7 +87,6 @@ final class SettingsModel: ObservableObject {
         settings = host.settings
         guard settings.disabledExtensions != before else { return }
         Task {
-            // host.update reloads extensions in the background; redraw the list once that is done.
             try? await Task.sleep(nanoseconds: 300_000_000)
             extensionsVersion += 1
         }
@@ -118,12 +110,8 @@ final class SettingsModel: ObservableObject {
         loginItem = LoginItem.isEnabled
     }
 
-    // MARK: Hotkeys
-
-    /// Every key, from the current settings.
     var hotkeys: [HotkeyBinding] { HotkeyMap.bindings(host: host, settings: settings) }
 
-    /// Saves `value` ("cmd+k", or "" for none) for `binding`. A key equal to the default is stored as no change.
     func setHotkey(_ binding: HotkeyBinding, _ value: String) {
         guard binding.isEditable else { return }
         update { s in
@@ -139,7 +127,6 @@ final class SettingsModel: ObservableObject {
 
     func resetHotkey(_ binding: HotkeyBinding) { setHotkey(binding, binding.defaultShortcut?.string ?? "") }
 
-    /// Leaves Open Slashlight alone: that one lives in General.
     func resetAllHotkeys() {
         update { $0.hotkeys = [:] }
     }
@@ -203,8 +190,6 @@ struct SettingsView: View {
         .frame(width: 620, height: 560)
     }
 }
-
-// MARK: General
 
 private struct GeneralSettings: View {
     @ObservedObject var model: SettingsModel
@@ -288,28 +273,20 @@ private struct GeneralSettings: View {
     }
 }
 
-/// Click, then press a key combination with at least one of ⌘ ⌥ ⌃. Esc or a click anywhere else cancels,
-/// so picking a suggested hotkey in the welcome tour ends recording. Also used by the welcome tour.
 struct HotkeyRecorder: View {
     @Binding var value: String
     var placeholder: String?
-    /// Which keys it accepts: global ones need ⌘, ⌥ or ⌃ (see `HotkeyMap.isAllowed`).
     var scope: HotkeyBinding.Scope = .global
-    /// ⌫ while recording removes the key.
     var canClear = false
-    /// Shows "esc cancel" next to the button while recording.
     var showsHint = false
     @State private var recording = false
     @State private var monitor: Any?
     @State private var clickMonitor: Any?
-    /// When a click ended recording. The same click then reaches this button, which must not start again.
     @State private var stoppedByClick = Date.distantPast
-    /// Why the last key pressed was refused (⌘C is Copy…); shown under the button for a moment.
     @State private var refusal: String?
 
     var body: some View {
         HStack(spacing: 10) {
-            // Always laid out, only shown while recording, so the button never moves.
             if showsHint {
                 RecorderHint(canClear: canClear && !value.isEmpty).opacity(recording ? 1 : 0)
             }
@@ -326,7 +303,6 @@ struct HotkeyRecorder: View {
             }
         }
         .onDisappear(perform: stop)
-        // Another control set the hotkey (a suggested one was picked).
         .onChange(of: value) { _, _ in stop() }
     }
 
@@ -336,7 +312,6 @@ struct HotkeyRecorder: View {
 
     private func start() {
         recording = true
-        // Carbon hotkeys swallow their keys before the app sees them, so pause them while recording.
         HotKeyCenter.shared.unregisterAll()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let mods = Shortcut.Modifiers(event.modifierFlags)
@@ -367,7 +342,6 @@ struct HotkeyRecorder: View {
         }
     }
 
-    /// Keeps recording, so the next key can be tried straight away.
     private func refuse(_ reason: String) {
         NSSound.beep()
         refusal = reason
@@ -386,7 +360,6 @@ struct HotkeyRecorder: View {
     }
 }
 
-/// "esc cancel · ⌫ remove" under the recorder: one short line, so rows grow only a little.
 private struct RecorderHint: View {
     let canClear: Bool
 
@@ -413,9 +386,6 @@ private struct RecorderHint: View {
     }
 }
 
-// MARK: Open Slashlight
-
-/// The welcome tour's hotkey choice, at Settings' scale: three common keys and one to record.
 private struct OpenHotkeyPicker: View {
     @ObservedObject var model: SettingsModel
 
@@ -457,10 +427,8 @@ private struct CardCaption: View {
     }
 }
 
-/// A selectable tile in the system's colours: accent border and check when chosen.
 private struct ChoiceCard<Content: View>: View {
     let selected: Bool
-    /// Nil when the content handles clicks itself (the recorder).
     let action: (() -> Void)?
     @ViewBuilder let content: Content
     @State private var hover = false
@@ -490,8 +458,6 @@ private struct ChoiceCard<Content: View>: View {
         }
     }
 }
-
-// MARK: Hotkeys
 
 private struct HotkeysSettings: View {
     @ObservedObject var model: SettingsModel
@@ -551,7 +517,6 @@ private struct HotkeysSettings: View {
     }
 }
 
-/// The icon that says where a key works: a globe, Slashlight's own mark, or a puzzle piece.
 struct ScopeIcon: View {
     let scope: HotkeyBinding.Scope
     var size: CGFloat = 13
@@ -586,7 +551,6 @@ private struct HotkeyRow: View {
     let all: [HotkeyBinding]
     @ObservedObject var model: SettingsModel
 
-    /// Editable keys this one clashes with: "Use it here" clears them.
     private var clashes: [HotkeyBinding] {
         guard binding.isEditable else { return [] }
         return HotkeyMap.conflicts(of: binding, in: all).filter(\.isEditable)
@@ -639,8 +603,6 @@ private struct HotkeyRow: View {
     }
 }
 
-// MARK: Extensions
-
 private struct ExtensionsSettings: View {
     @ObservedObject var model: SettingsModel
 
@@ -684,8 +646,6 @@ private struct ExtensionsSettings: View {
     }
 }
 
-// MARK: Permissions
-
 private struct PermissionsSettings: View {
     @ObservedObject var model: SettingsModel
 
@@ -719,9 +679,6 @@ private struct PermissionsSettings: View {
     }
 }
 
-// MARK: About
-
-/// Where Slashlight lives online, and the one address for feedback.
 enum ProjectLinks {
     static let repo = "https://github.com/burinworks/slashlight"
     static let author = "https://github.com/cann1neof"
@@ -732,7 +689,6 @@ enum ProjectLinks {
     static let license = URL(string: repo + "/blob/main/LICENSE")!
     static let privacy = URL(string: repo + "/blob/main/PRIVACY.md")!
 
-    /// A new email to the maintainer with the version filled in.
     static var feedback: URL {
         var c = URLComponents()
         c.scheme = "mailto"
@@ -743,8 +699,6 @@ enum ProjectLinks {
 }
 
 private struct AboutSettings: View {
-    /// Beta and stable builds keep the tour and uninstall buttons out of sight: clicking the version a few times
-    /// (a different number each time the tab opens) shows them. Local and test builds always show them.
     private static let hidesTools = BuildInfo.channel == .beta || BuildInfo.channel == .stable
     @State private var clicks = 0
     @State private var clicksNeeded = Int.random(in: 5...9)
@@ -798,8 +752,6 @@ private struct AboutSettings: View {
                 .padding(.top, 6)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            // Always here: Slashlight has no Dock icon in beta and stable, so ⌘Q in the panel would quit the app
-            // behind it instead.
             Button("Quit \(BuildInfo.name)") { NSApp.terminate(nil) }
                 .padding(.top, 6)
                 .help("Stops Slashlight until you open it again (or log in, if it launches at login)")
@@ -813,7 +765,6 @@ private struct AboutSettings: View {
     }
 }
 
-/// The third-party notices that ship inside the app (Resources/ThirdPartyNotices.txt).
 private struct AcknowledgementsView: View {
     let close: () -> Void
 
@@ -843,8 +794,6 @@ private struct AcknowledgementsView: View {
     }
 }
 
-/// The real panel, drawn with its own parts at a smaller scale over a busy wallpaper, so the opacity and blur
-/// settings show what they will do.
 private struct PanelPreview: View {
     @ObservedObject var style = PanelStyle.shared
     private let scale: CGFloat = 0.62
@@ -899,7 +848,6 @@ private struct PanelPreview: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: [.orange, .pink, .purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-            // Something with edges behind the panel, so blur and see-through are visible.
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(0..<6) { i in
                     RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.75)).frame(width: CGFloat(140 + (i * 53) % 220), height: 9)

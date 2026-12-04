@@ -2,8 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Borderless, non-activating panel: it takes keyboard focus without activating the app,
-/// so the previously frontmost app stays the target for paste and window actions.
 final class PalettePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -42,7 +40,6 @@ final class PanelController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
         panel.contentView = hosting
 
-        // Embedded screens (terminal, editor) take the keyboard; list screens give it back to the search field.
         stackObserver = model.$stack.sink { [weak self] _ in
             DispatchQueue.main.async { self?.focusCurrent() }
         }
@@ -98,7 +95,6 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        // Clicking elsewhere closes the panel, like Spotlight. Menus (extension dropdown) keep it open.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.panel.isVisible, !self.panel.isKeyWindow, NSApp.keyWindow == nil || NSApp.keyWindow !== self.panel else { return }
             if NSApp.windows.contains(where: { $0.isVisible && $0.className.contains("Menu") }) { return }
@@ -107,7 +103,6 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 }
 
-/// Small toast near the bottom of the screen.
 @MainActor
 final class HUDController {
     private var panel: NSPanel?

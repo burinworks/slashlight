@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Runs the app on its own, with nobody at the keyboard, to check the panel and the Settings window.
-#
-#   scripts/dev-suite.sh                    build, then the standard checks
-#   scripts/dev-suite.sh query "his"        the main search for "his": rows printed, panel saved as a PNG
-#   scripts/dev-suite.sh open clipboard     an extension's screen
-#   scripts/dev-suite.sh settings Hotkeys   a Settings tab as a PNG (General, Hotkeys, Extensions, Permissions, About)
-#
-# Each run uses a fresh folder (SLASHLIGHT_ISOLATED_HOME, see Sources/Slashlight/Host/DevSuite.swift): no settings,
-# history or extensions of yours, no Keychain (so no password prompt), no global hotkeys, menu bar icon, Dock icon,
-# update checks or welcome tour. The build is signed ad hoc, so codesign never asks for the keychain either.
-#
-# Environment: OUT (where PNGs go; default build/dev-suite), NO_BUILD=1 to reuse build/Slashlight.app,
-# DARK=1 for dark mode, DELAY (seconds before the capture; default 2), TIMEOUT (seconds per run; default 40).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +13,6 @@ if [[ "${NO_BUILD:-}" != 1 ]]; then
 fi
 EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
 
-# One isolated run of the app; prints what it printed. Never waits longer than TIMEOUT.
 run() {
   local home
   home="$(mktemp -d "${TMPDIR:-/tmp}/slashlight-suite.XXXXXX")"

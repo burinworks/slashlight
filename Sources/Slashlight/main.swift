@@ -5,8 +5,6 @@ import SlashlightKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
 
-    /// The Dock icon appears only once the switch to `.regular` has gone through, and a badge set before that is
-    /// dropped, so set it again until it sticks.
     private func showBadge() {
         for delay in [0, 0.5, 2.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.dockTile.badgeLabel = BuildInfo.badge }
@@ -14,9 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Local and test builds stay in the Dock with a badge, so it is always clear which build is running.
         if DevSuite.isActive {
-            // Automated checks: no Dock icon, menu bar icon or update checks; see DevSuite.
             NSApp.setActivationPolicy(.accessory)
         } else if BuildInfo.isPreview {
             NSApp.setActivationPolicy(.regular)
@@ -31,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         Task {
             await Host.shared.start()
-            _ = Host.shared.panel // build the panel up-front so the first open is instant
+            _ = Host.shared.panel
             if CommandLine.arguments.contains("--list-windows") {
                 for w in await WindowSwitcherExtension.scanAllSpaces() {
                     print(w.onCurrentSpace ? "here " : "other", w.minimized ? "min" : "   ", w.appName, "—", w.title)
@@ -52,8 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 return
             }
-            // Debug aid: `--onboarding [--step 1…6] [--snapshot-onboarding out.png] [--dark]` opens the welcome tour at a
-            // step; with a path it renders that step with animations at rest and quits.
             if CommandLine.arguments.contains("--onboarding") {
                 let step = argument("--step").flatMap(Int.init).flatMap { OnboardingStep(rawValue: $0 - 1) } ?? .welcome
                 let path = argument("--snapshot-onboarding")
@@ -84,9 +78,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return args[i + 1]
     }
 
-    /// Debug aid: `Slashlight --snapshot out.png [--query text] [--open ext-id] [--filter name] [--delay s] [--enter] [--dark]`
-    /// renders the panel and quits.
-    /// `--snapshot out.png` renders the panel; `--dump` prints its sections and rows (what the dev suite checks).
     private func snapshot(to path: String?) async {
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let host = Host.shared
@@ -126,9 +117,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         exit(0)
     }
 
-    /// The menu bar icon: always there while Slashlight runs, so you can see it's running and reach Settings or
-    /// Quit even though the app has no Dock icon. The tour and Uninstall stay out of beta and stable menus, as in
-    /// Settings → About.
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = "Slashlight"
@@ -168,15 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static let openItemTag = 1
 
-    /// Shows the current Open Slashlight key, which can change in Settings while the app runs.
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard let item = menu.item(withTag: Self.openItemTag) else { return }
         let key = Shortcut(string: Host.shared.settings.hotkey).map { "  (\($0.display))" } ?? ""
         item.title = "Open \(BuildInfo.name)\(key)"
     }
 
-    /// Slashlight's mark for the menu bar: a rounded square with the slash cut out, as a template image so it
-    /// follows the menu bar's colour.
     static func menuBarIcon() -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
             let box = rect.insetBy(dx: 2, dy: 2)
@@ -196,7 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return image
     }
 
-    /// The menu bar of Dock builds: the app menu only, so the panel's own shortcuts keep working.
     private func setUpMainMenu() {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Open \(BuildInfo.name)", action: #selector(open), keyEquivalent: "").target = self
@@ -212,7 +196,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = main
     }
 
-    /// Clicking the Dock icon opens the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { Host.shared.show() }
         return true

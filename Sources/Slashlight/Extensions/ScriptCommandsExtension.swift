@@ -1,11 +1,7 @@
 import AppKit
 import SlashlightKit
 
-/// Raycast Script Commands, unchanged: every executable in `~/Library/Application Support/Slashlight/script-commands/`
-/// with `@raycast.*` metadata comments becomes a `/command` named after its file. Listed by `CommandsExtension`.
-/// Arguments follow the name (`/hello-world Alex`), split on whitespace; the last argument takes the rest of the text.
 final class ScriptCommandsExtension: Extension {
-    /// `@raycast.argument1 { "type": "text", "placeholder": "Name", "optional": true }`
     struct Argument: Decodable {
         var type: String?
         var placeholder: String?
@@ -15,10 +11,8 @@ final class ScriptCommandsExtension: Extension {
 
     struct Script {
         let url: URL
-        /// Slug of the file name, typed after `/`.
         let name: String
         let title: String
-        /// "silent" | "compact" | "fullOutput" | "inline"
         let mode: String
         let packageName: String?
         let description: String?
@@ -26,20 +20,15 @@ final class ScriptCommandsExtension: Extension {
         let arguments: [Argument]
         let needsConfirmation: Bool
         let directory: URL
-        /// Inline mode: how long a result stays fresh (`@raycast.refreshTime`, never under 10 s).
         let refreshTime: TimeInterval
         let isExecutable: Bool
-        /// From `@slashlight.*` lines; a script without them can't use the network or read your files.
-        /// Nil with `permissionError` when a line names something that can't be granted.
         let permissions: ExtensionPermissions?
         let permissionError: String?
-        /// `# @slashlight.hotkey ctrl+opt+j`: its key until changed in Settings → Hotkeys.
         var hotkey: Shortcut?
     }
 
     private var scripts: [Script] = []
     private var scannedStamp: Date?
-    /// Inline mode: first output line per script, and when it was produced.
     private var inline: [String: (line: String, date: Date)] = [:]
     private var inlineRunning: Set<String> = []
 
@@ -47,7 +36,6 @@ final class ScriptCommandsExtension: Extension {
         Manifest(id: "script-commands", title: "Script Commands", icon: .symbol("scroll"))
     }
 
-    /// Not registered on its own: the Commands extension lists these scripts next to commands.json.
     private var folder: URL { context.supportDirectory }
 
     override func activate(context: ExtensionContext) async {
@@ -55,8 +43,6 @@ final class ScriptCommandsExtension: Extension {
         rescanIfChanged()
     }
 
-    /// One global slot per script, listed under Commands, which hosts this extension. A script that needs an
-    /// argument opens the panel on "/name ".
     override var hotkeys: [HotkeyAction] {
         rescanIfChanged()
         return scripts.map { s in
@@ -72,7 +58,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// Scripts matching the typed text, best first. "hello-world Alex": the first word picks the script, the rest are its arguments.
     func scored(_ query: String) -> [(score: Int, item: Item)] {
         rescanIfChanged()
         let text = query.trimmingCharacters(in: .whitespaces)
@@ -136,7 +121,6 @@ final class ScriptCommandsExtension: Extension {
             primary = Action("Run Script", icon: .symbol("play")) { [unowned self] in await self.run(s, args) }
         }
 
-        // Named like every other command: "/hello-world Alex", with the script's own title underneath.
         return Item(id: s.url.path, title: (["/\(s.name)"] + args).joined(separator: " "), subtitle: subtitle,
                     icon: s.icon, accessories: (s.isExecutable ? [] : [.pill("chmod +x", .orange)])
                         + (CommandsExtension.key("script:\(s.name)").map { [.keycap($0)] } ?? []),
@@ -154,8 +138,6 @@ final class ScriptCommandsExtension: Extension {
                         CommandsExtension.setHotkey(s.name),
                     ])
     }
-
-    // MARK: Running
 
     private func run(_ s: Script, _ args: [String]) async -> Outcome {
         let args = Self.encode(args, for: s.arguments)
@@ -180,7 +162,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// `@raycast.needsConfirmation true`: ask before running.
     private func confirm(_ s: Script, _ args: [String]) -> ListView {
         ListView(title: "Run “\(s.title)”?", icon: s.icon, placeholder: "Confirm…") { [weak self] q in
             guard let self else { return [] }
@@ -193,7 +174,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// fullOutput mode: streams stdout and stderr into the detail area, like the Terminal extension.
     private func stream(_ s: Script, _ args: [String]) -> ListView {
         let detail = DetailModel(text: "", isRunning: true)
         let process: ExtensionProcess
@@ -245,7 +225,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// Inline mode runs in the background at most every `refreshTime` (≥ 10 s) and fills the subtitle.
     private func refreshInlineIfStale(_ s: Script, missing: [String]) {
         guard s.isExecutable, missing.isEmpty, !inlineRunning.contains(s.name) else { return }
         if let last = inline[s.name], Date().timeIntervalSince(last.date) < s.refreshTime { return }
@@ -259,7 +238,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// Output and errors share one pipe. The script gets a clean environment and none of Slashlight's permissions.
     nonisolated private static func process(_ s: Script, _ args: [String]) throws -> ExtensionProcess {
         guard let permissions = s.permissions else {
             throw ExtensionProcess.LaunchError(errorDescription: s.permissionError ?? "Can't read this script's permissions")
@@ -271,7 +249,6 @@ final class ScriptCommandsExtension: Extension {
                                     extensionID: id, sandbox: sandbox, pipeStdin: false)
     }
 
-    /// Runs to completion (60 s at most) and returns the combined output.
     private static func capture(_ s: Script, _ args: [String]) async -> (status: Int32, output: String) {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -297,12 +274,10 @@ final class ScriptCommandsExtension: Extension {
     static func lastLine(_ output: String) -> String { lines(output).last ?? "" }
     static func firstLine(_ output: String) -> String { lines(output).first ?? "" }
 
-    /// Raycast renders ANSI colours; here they are dropped.
     private static func stripANSI(_ s: String) -> String {
         s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
     }
 
-    /// "a b c d" into 2 arguments → ["a", "b c d"].
     static func split(_ text: String, into count: Int) -> [String] {
         guard count > 0 else { return [] }
         return text.split(maxSplits: count - 1, whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -316,9 +291,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    // MARK: Scanning
-
-    /// The folder's and its subfolders' modification dates change whenever a script is added, removed or renamed.
     private func folderStamp() -> Date? {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey]
@@ -378,7 +350,6 @@ final class ScriptCommandsExtension: Extension {
                       hotkey: headers["hotkey"].flatMap(Shortcut.init(string:)))
     }
 
-    /// `# @raycast.title Hello` / `// @raycast.title Hello` → ["title": "Hello"]
     static func metadata(_ source: String) -> [String: String] {
         var meta: [String: String] = [:]
         for raw in source.split(whereSeparator: \.isNewline).prefix(120) {
@@ -398,7 +369,6 @@ final class ScriptCommandsExtension: Extension {
         return parts.joined(separator: "-")
     }
 
-    /// Emoji, an image path (relative to the script) or a URL (not fetched; falls back to a symbol).
     private static func icon(_ value: String?, relativeTo dir: URL) -> Icon {
         guard let value, !value.isEmpty else { return .symbol("scroll") }
         if value.hasPrefix("http://") || value.hasPrefix("https://") { return .symbol("scroll") }
@@ -410,7 +380,6 @@ final class ScriptCommandsExtension: Extension {
         return .text(value)
     }
 
-    /// "10s", "5m", "1h", "1d" → seconds.
     private static func duration(_ text: String) -> TimeInterval? {
         guard let unit = text.last, let n = Double(text.dropLast()) else { return nil }
         switch unit {
@@ -422,7 +391,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// A first-run example so the folder explains itself. A hidden marker keeps it from coming back once deleted.
     private func seedExampleIfEmpty() {
         let fm = FileManager.default
         let marker = folder.appendingPathComponent(".seeded")

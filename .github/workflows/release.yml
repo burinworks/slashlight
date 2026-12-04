@@ -1,12 +1,5 @@
 name: Release
 
-# Release channels (see CONTRIBUTING.md):
-#   push to beta  → pre-release vCORE.STABLE.(MINOR+1), e.g. v0.4.1, appcast channel "beta"
-#   push to main  → stable vCORE.(STABLE+1).0, e.g. v0.5.0; waits for approval in the "stable" environment
-#   tag v*        → that tag (one not ending in .0, or with a hyphen, is a pre-release)
-# scripts/next-version.sh picks the numbers from the existing tags and the VERSION file.
-# Each release ships Slashlight-<tag>.dmg and SHA256SUMS.txt, and adds an EdDSA-signed item
-# to the Sparkle appcast on the gh-pages branch (https://burinworks.github.io/slashlight/appcast.xml).
 on:
   push:
     branches: [main, beta]
@@ -34,8 +27,6 @@ jobs:
 
       - name: Pick the tag
         id: plan
-        # Versions are CORE.STABLE.MINOR (scripts/next-version.sh): each push to beta adds one to MINOR, each push
-        # to main adds one to STABLE and resets MINOR to 0. Nothing new since the last release publishes nothing.
         run: |
           TAG=""
           CHANNEL=stable
@@ -62,7 +53,6 @@ jobs:
     if: needs.plan.outputs.tag != ''
     runs-on: macos-26
     timeout-minutes: 40
-    # Add required reviewers to the "stable" environment so every stable release waits for a maintainer.
     environment: ${{ needs.plan.outputs.channel }}
     permissions:
       contents: write
@@ -74,10 +64,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # the build number comes from test's history
+          fetch-depth: 0
 
       - name: Build number
-        # The number of the test build this release was promoted from; promotions never add one.
         run: echo "BUILD_NUMBER=$(scripts/build-number.sh)" | tee -a "$GITHUB_ENV"
 
       - name: Check update signing keys

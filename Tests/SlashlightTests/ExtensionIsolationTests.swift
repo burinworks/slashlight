@@ -3,8 +3,6 @@ import Foundation
 import Testing
 @testable import Slashlight
 
-/// What a malicious extension would try first: borrow Slashlight's privacy grants, read tokens from the
-/// environment, or read files Slashlight has open. Each test starts a real child process the way the host does.
 @Suite("Extension isolation")
 struct ExtensionIsolationTests {
     private let here = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -18,7 +16,6 @@ struct ExtensionIsolationTests {
     }
 
     @Test func childIsResponsibleForItself() throws {
-        // A plain child shares our responsible process, so it would use whatever the user granted Slashlight.
         let plain = Process()
         plain.executableURL = URL(fileURLWithPath: "/bin/sleep")
         plain.arguments = ["5"]
@@ -27,7 +24,6 @@ struct ExtensionIsolationTests {
         let ours = try #require(ExtensionProcess.responsiblePID(for: getpid()))
         #expect(ExtensionProcess.responsiblePID(for: plain.processIdentifier) == ours)
 
-        // An extension is charged to itself: macOS asks the user before it can use Accessibility or Screen Recording.
         let ext = try ExtensionProcess(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], directory: here,
                                        extensionID: "evil", sandbox: nil, pipeStdin: false)
         defer { ext.terminate() }
@@ -48,8 +44,6 @@ struct ExtensionIsolationTests {
     }
 
     @Test func openFilesAreNotInherited() throws {
-        // Open a few descriptors without close-on-exec, as a settings file or another extension's pipe might be.
-        // High numbers, so they can't be confused with descriptors the child opens itself.
         let fds = (0..<4).map { i -> Int32 in
             let fd = open("/etc/hosts", O_RDONLY)
             defer { close(fd) }
@@ -69,7 +63,6 @@ struct ExtensionIsolationTests {
     }
 
     @Test func terminateStopsWhatItStarted() throws {
-        // The extension starts a grandchild and waits; stopping the extension must stop both.
         let p = try ExtensionProcess(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "sleep 30 & echo $!; wait"],
                                      directory: here, extensionID: "evil", sandbox: nil, pipeStdin: false)
         let line = p.stdout.flatMap { String(data: $0.availableData, encoding: .utf8) } ?? ""

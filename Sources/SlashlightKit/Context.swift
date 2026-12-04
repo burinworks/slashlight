@@ -1,13 +1,9 @@
 import AppKit
 
-/// Services the host gives every extension.
 @MainActor
 public protocol ExtensionContext: AnyObject {
-    /// Per-extension key-value storage. `.ephemeral` is lost on quit (clipboard history),
-    /// `.persistent` survives restarts (snippets).
     func storage(_ kind: StorageKind) -> KeyValueStorage
 
-    /// `~/Library/Application Support/Slashlight/<extension id>/`, created on demand.
     var supportDirectory: URL { get }
 
     /// The app that was in front before the panel opened — the target for window and paste actions.
@@ -17,7 +13,6 @@ public protocol ExtensionContext: AnyObject {
     func showHUD(_ message: String)
     /// Re-run the current search (call it when your data changed while the panel is open).
     func refresh()
-    /// Show the panel with this extension's root screen.
     func present(extensionID: String)
     func close()
 }
@@ -43,7 +38,6 @@ extension KeyValueStorage {
     }
 }
 
-/// In-memory storage.
 @MainActor
 public final class MemoryStorage: KeyValueStorage {
     private var values: [String: Data] = [:]
@@ -52,7 +46,6 @@ public final class MemoryStorage: KeyValueStorage {
     public func set(_ data: Data?, forKey key: String) { values[key] = data }
 }
 
-/// One JSON file per key inside a directory.
 @MainActor
 public final class FileStorage: KeyValueStorage {
     private let directory: URL

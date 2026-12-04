@@ -1,9 +1,6 @@
 import AppKit
 import SlashlightKit
 
-/// Clipboard history: text, links, images and files, with every format the source app offered, so copying an
-/// entry back keeps its formatting. Saved encrypted between launches (Settings → General → Clipboard History).
-/// ↵ copies the entry and moves it to the top; ⌘↵ pastes it into the frontmost app.
 final class ClipboardExtension: Extension {
     static weak var shared: ClipboardExtension?
 
@@ -14,7 +11,6 @@ final class ClipboardExtension: Extension {
     private var thumbnails: [UUID: NSImage] = [:]
     private weak var root: ListView?
     private let limit = 300
-    /// Disk and memory budget; the oldest entries go first.
     private let byteBudget = 500 * 1024 * 1024
 
     override var manifest: Manifest {
@@ -23,7 +19,6 @@ final class ClipboardExtension: Extension {
 
     override var triggers: [Trigger] { [.command("clipboard")] }
 
-    /// Shortcuts of this extension's item actions, listed in Settings → Hotkeys so they can be changed.
     override var hotkeys: [HotkeyAction] {
         [
          .itemAction("paste-as-plain-text", title: "Paste as Plain Text", default: Shortcut("v", [.command, .shift])),
@@ -39,7 +34,6 @@ final class ClipboardExtension: Extension {
     override func activate(context: ExtensionContext) async {
         Self.shared = self
         apply(Host.shared.settings)
-        // The dev suite never reads the user's clipboard.
         if DevSuite.isActive { return }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
@@ -50,13 +44,11 @@ final class ClipboardExtension: Extension {
 
     override func panelWillOpen() { forgetExpired() }
 
-    /// Called at launch and whenever settings change.
     func apply(_ settings: Settings) {
         if settings.clipboardKeepHistory {
             if vault == nil, let key = ClipboardVault.keychainKey() {
                 let v = ClipboardVault(directory: context.supportDirectory.appendingPathComponent(ClipboardVault.folder, isDirectory: true), key: key)
                 vault = v
-                // Entries copied before the saved ones finished loading stay on top.
                 let saved = v.loadAll().filter { s in !entries.contains { $0.fingerprint == s.fingerprint } }
                 let unsaved = entries
                 entries = (entries + saved).sorted { $0.date > $1.date }
@@ -77,8 +69,6 @@ final class ClipboardExtension: Extension {
         vault?.deleteAll()
         context.refresh()
     }
-
-    // MARK: Recording
 
     private func poll() {
         let pb = NSPasteboard.general
@@ -123,8 +113,6 @@ final class ClipboardExtension: Extension {
         vault?.delete(old)
     }
 
-    // MARK: Screen
-
     static let filters = ["All", "Text", "Images", "Files", "Links"]
 
     override func rootView() -> ListView? {
@@ -135,7 +123,6 @@ final class ClipboardExtension: Extension {
     }
 
     override func search(_ query: Query) async throws -> [Section] {
-        // Images read best as large tiles.
         root?.layout = query.filter == "Images" ? .grid(columns: 4) : .list
         let list = entries.filter { e in
             switch query.filter {
@@ -236,7 +223,6 @@ final class ClipboardExtension: Extension {
             more: more)
     }
 
-    /// Moves the entry to the top and, unless `restore` is false, puts all of its formats on the clipboard.
     private func promote(_ id: UUID, restore: Bool = true) {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
         var e = entries.remove(at: i)
@@ -247,8 +233,6 @@ final class ClipboardExtension: Extension {
         ClipboardCapture.restore(e, to: .general)
         changeCount = NSPasteboard.general.changeCount
     }
-
-    // MARK: Thumbnails
 
     private func thumbnail(_ e: ClipEntry) -> NSImage? {
         if let t = thumbnails[e.id] { return t }
