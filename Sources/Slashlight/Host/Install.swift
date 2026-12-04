@@ -1,12 +1,8 @@
 import AppKit
 import ServiceManagement
 
-/// Telling a new installation from a relaunch or an update, and removing the app.
 @MainActor
 enum Install {
-    /// Identifies this copy of the app on disk. Copying it from a disk image again makes a new folder, so the
-    /// marker changes; relaunching or moving it within the disk keeps it. Updates change it too, but the updater
-    /// sets `updateInstalling` first.
     static var marker: String? {
         guard Bundle.main.bundleURL.pathExtension == "app",
               let attrs = try? FileManager.default.attributesOfItem(atPath: Bundle.main.bundlePath),
@@ -14,12 +10,10 @@ enum Install {
         return "\(disk):\(file)"
     }
 
-    /// Called at launch: a new installation shows the welcome tour again.
     static func noteLaunch() {
         guard let marker else { return }
         let s = Host.shared.settings
         guard marker != s.installMarker || s.updateInstalling else { return }
-        // An unknown previous marker means this version is the first to record one: not a reinstall.
         let reinstalled = s.installMarker != nil && marker != s.installMarker && !s.updateInstalling
         Host.shared.update {
             $0.installMarker = marker
@@ -68,7 +62,6 @@ enum Install {
         }
     }
 
-    /// Shows the welcome tour now and on the next launch until it is finished.
     static func resetOnboarding() {
         Host.shared.update { $0.onboardingCompleted = false }
         OnboardingWindowController.shared.show()

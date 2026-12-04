@@ -1,16 +1,11 @@
 name: Security
 
-# Scans Slashlight's own code and pipeline. Findings appear under Security → Code scanning.
-#   zizmor             workflow files: unpinned actions, leaked tokens, template injection, broad permissions
-#   TruffleHog         committed secrets (API keys, tokens, private keys), live-checked against their services
-#   OSV-Scanner        known vulnerabilities in Package.resolved (Sparkle, SwiftTerm)
-#   Dependency review  pull requests that add a vulnerable dependency or one with an incompatible license
 on:
   push:
     branches: [main, beta, test]
   pull_request:
   schedule:
-    - cron: "17 6 * * 1" # Mondays, so new advisories surface without a code change
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:

@@ -2,7 +2,6 @@ import AppKit
 import Carbon.HIToolbox
 import SlashlightKit
 
-/// System-wide hotkeys via Carbon `RegisterEventHotKey` (no Accessibility permission needed).
 @MainActor
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
@@ -68,7 +67,6 @@ enum KeyCodes {
         return letters[key]
     }
 
-    /// Inverse lookup for matching `NSEvent`s against `Shortcut`s.
     static func key(for event: NSEvent) -> String {
         if let name = named.first(where: { $0.value == Int(event.keyCode) })?.key { return name }
         return (event.charactersIgnoringModifiers ?? "").lowercased()

@@ -2,14 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 import SlashlightKit
 
-/// One key in Settings → Hotkeys: Slashlight's own, an extension's "Open" slot, or an action an extension offers.
 struct HotkeyBinding: Identifiable {
     enum Scope: String {
-        /// Anywhere on the Mac while Slashlight runs.
         case global
-        /// Only while one of the owning extension's screens is open in the panel.
         case local
-        /// Anywhere in the panel, in every extension.
         case system
 
         var help: String {
@@ -21,7 +17,6 @@ struct HotkeyBinding: Identifiable {
         }
     }
 
-    /// Where Settings lists the key: by what it does, not by who offers it.
     enum Group: Hashable {
         case slashlight, openExtensions, commands, windows
         case other(String)
@@ -47,7 +42,6 @@ struct HotkeyBinding: Identifiable {
         }
     }
 
-    /// `HotkeyMap.slashlight` or an extension id.
     let owner: String
     let ownerTitle: String
     let action: String
@@ -56,23 +50,16 @@ struct HotkeyBinding: Identifiable {
     let group: Group
     let icon: Icon?
     let defaultShortcut: Shortcut?
-    /// The key in effect: the user's choice, else the default. Nil when there is none.
     let shortcut: Shortcut?
-    /// Back is always Esc.
     var isEditable = true
-    /// Open Slashlight is set in Settings → General, not in the Hotkeys list.
     var isListed = true
-    /// An item action's key: the panel runs the selected item's action, not `run`.
     var itemActionID: String?
-    /// Keys a screen handles before the panel's own (a terminal tab, Insights): they shadow Slashlight's keys
-    /// on that screen instead of clashing with them.
     var screenFirst: Bool { scope == .local && itemActionID == nil && HotkeyMap.screenFirstOwners.contains(owner) }
     let run: @MainActor (Shortcut) -> Void
 
     var id: String { "\(owner)/\(action)" }
     var isDefault: Bool { shortcut == defaultShortcut }
 
-    /// Whether the two keys could both be live at the same moment.
     func overlaps(_ other: HotkeyBinding) -> Bool {
         if scope == .global || other.scope == .global { return true }
         if (scope == .system && other.screenFirst) || (other.scope == .system && screenFirst) { return false }
@@ -81,7 +68,6 @@ struct HotkeyBinding: Identifiable {
     }
 }
 
-/// The panel's own keys. They work in every list; screens with a text editor or terminal keep their own Esc.
 enum SystemHotkey: String, CaseIterable {
     case back, actions, home, settings, terminal, previous, next, secondary
 
@@ -144,10 +130,8 @@ enum SystemHotkey: String, CaseIterable {
 @MainActor
 enum HotkeyMap {
     static let slashlight = "slashlight"
-    /// Extensions whose screens take keys before the panel does.
     static let screenFirstOwners: Set<String> = ["terminal", "insights"]
 
-    /// The key in effect for `id`: what the user recorded ("" = cleared), else the default.
     static func shortcut(_ id: String, default d: Shortcut?, in settings: Settings) -> Shortcut? {
         guard let saved = settings.hotkeys[id] else { return d }
         return saved.isEmpty ? nil : Shortcut(string: saved)
@@ -162,7 +146,6 @@ enum HotkeyMap {
         }
     }
 
-    /// Every key, grouped and in the order Settings shows them.
     static func bindings(host: Host, settings: Settings) -> [HotkeyBinding] {
         var out: [HotkeyBinding] = []
         out.append(HotkeyBinding(owner: slashlight, ownerTitle: "Slashlight", action: "open", title: "Open Slashlight",
@@ -198,20 +181,16 @@ enum HotkeyMap {
                                          run: { [weak host] pressed in host?.runHotkey(action, pressed: pressed, extensionID: owner) }))
             }
         }
-        // Stable: within a group, the order above.
         return out.enumerated().sorted { a, b in
             a.element.group.order != b.element.group.order ? a.element.group.order < b.element.group.order : a.offset < b.offset
         }.map(\.element)
     }
 
-    /// Other keys set to the same combination that can be live at the same time.
     static func conflicts(of binding: HotkeyBinding, in all: [HotkeyBinding]) -> [HotkeyBinding] {
         guard let s = binding.shortcut else { return [] }
         return all.filter { $0.id != binding.id && $0.shortcut == s && $0.overlaps(binding) }
     }
 
-    /// A global key must not take over typing in other apps, so it needs ⌘, ⌥ or ⌃. Keys used inside the
-    /// panel may also be Tab or a function key on its own. Esc is always Back.
     static func isAllowed(_ s: Shortcut, scope: HotkeyBinding.Scope) -> Bool {
         if !s.modifiers.isDisjoint(with: [.command, .option, .control]) { return true }
         guard scope != .global else { return false }
@@ -219,10 +198,8 @@ enum HotkeyMap {
     }
 }
 
-/// Keys Slashlight won't take, because macOS or every app already gives them a meaning.
 @MainActor
 enum ReservedKeys {
-    /// What ⌘C and friends mean in every app. A global key here would stop working in all of them.
     static let standard: [Shortcut: String] = {
         let c: Shortcut.Modifiers = .command
         var out: [Shortcut: String] = [
@@ -242,14 +219,11 @@ enum ReservedKeys {
         return out
     }()
 
-    /// The ones the search field itself needs, so no key inside the panel can take them either.
     static let editing: Set<Shortcut> = [
         Shortcut("c", .command), Shortcut("v", .command), Shortcut("x", .command), Shortcut("a", .command),
         Shortcut("z", .command), Shortcut("z", [.command, .shift]),
     ]
 
-    /// Shortcuts macOS itself handles (System Settings → Keyboard → Keyboard Shortcuts) and has turned on:
-    /// Spotlight, screenshots, Mission Control, input sources. Keys macOS takes never reach an app.
     static var macOS: [Shortcut: String] {
         if let cached, Date().timeIntervalSince(cached.date) < 5 { return cached.keys }
         let keys = readMacOS()
@@ -258,13 +232,11 @@ enum ReservedKeys {
     }
     private static var cached: (date: Date, keys: [Shortcut: String])?
 
-    /// Why `s` can't be used as a `scope` key, or nil when it can.
     static func reason(_ s: Shortcut, scope: HotkeyBinding.Scope) -> String? {
         if let name = macOS[s] { return "macOS uses \(s.display) for \(name)" }
         return standardReason(s, scope: scope)
     }
 
-    /// The same, leaving out this Mac's own settings: what an extension's manifest is checked against.
     static func standardReason(_ s: Shortcut, scope: HotkeyBinding.Scope) -> String? {
         if s == Shortcut("escape") { return "esc always goes back" }
         if scope == .global, let name = standard[s] { return "\(s.display) is \(name) in every app" }
@@ -298,7 +270,6 @@ enum ReservedKeys {
         return Shortcut(key, m)
     }
 
-    /// The Keyboard Shortcuts pane saves the ones you changed by number; these are the numbers we can name.
     private static let idNames: [Int: String] = [
         27: "Move focus to next window", 28: "Screenshot", 29: "Screenshot to clipboard", 30: "Screenshot of an area",
         31: "Area screenshot to clipboard", 32: "Mission Control", 33: "Application windows", 36: "Show Desktop",

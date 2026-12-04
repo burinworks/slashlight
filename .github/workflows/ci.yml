@@ -22,7 +22,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # the build number counts test's history
+          fetch-depth: 0
+
+      - name: No new comments
+        run: python3 -I scripts/lint-comments.py
 
       - name: Toolchain
         run: |
@@ -52,7 +55,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          # Pull requests and test are "Slashlight Test"; CI builds of beta and main are labeled with their channel.
           case "$REF_NAME" in beta) CHANNEL=beta ;; main) CHANNEL=stable ;; test) CHANNEL=test ;; *) CHANNEL=pr ;; esac
           [[ -n "$PR_NUMBER" ]] && CHANNEL=pr
           UNIVERSAL=1 VERSION="$(cat VERSION)-ci" CHANNEL="$CHANNEL" scripts/build-app.sh

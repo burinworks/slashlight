@@ -10,7 +10,6 @@ struct ClipboardTests {
     private func board() -> NSPasteboard { NSPasteboard(name: .init("slashlight-test-\(UUID().uuidString)")) }
 
     @Test func keepsFormattingOnCopyBack() throws {
-        // What a browser puts on the clipboard when copying from Google Docs: plain, HTML and the app's own type.
         let pb = board()
         let item = NSPasteboardItem()
         item.setString("Hello bold", forType: .string)

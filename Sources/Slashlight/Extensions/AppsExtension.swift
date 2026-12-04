@@ -1,7 +1,6 @@
 import AppKit
 import SlashlightKit
 
-/// App search (part of default search) and the All Apps list sorted by recently opened / recently added.
 final class AppsExtension: Extension {
     struct App {
         let name: String
@@ -13,7 +12,6 @@ final class AppsExtension: Extension {
 
     private var apps: [App] = []
     private var indexedAt = Date.distantPast
-    /// Launches made through Slashlight, which macOS may not have reflected in Spotlight metadata yet.
     private var launches: [String: Date] = [:]
 
     override var manifest: Manifest {
@@ -22,7 +20,6 @@ final class AppsExtension: Extension {
 
     override var triggers: [Trigger] { [.defaultSearch, .command("apps")] }
 
-    /// Shortcuts of this extension's item actions, listed in Settings → Hotkeys so they can be changed.
     override var hotkeys: [HotkeyAction] {
         [
          .itemAction("copy-path", title: "Copy Path", default: Shortcut("c", [.command, .shift])),
@@ -40,7 +37,6 @@ final class AppsExtension: Extension {
     }
 
     override func panelWillOpen() {
-        // Apps installed or removed since the panel was last open show up straight away.
         Task { await reindex(); context.refresh() }
     }
 
@@ -57,7 +53,6 @@ final class AppsExtension: Extension {
             guard !query.isEmpty else { return [] }
             let scored = apps.compactMap { app -> (Int, App)? in
                 guard var s = Fuzzy.score(query.text, [app.name, app.bundleID?.components(separatedBy: ".").last ?? ""]) else { return nil }
-                // Recency nudges ties: up to +60 for apps used today.
                 if let used = app.lastUsed { s += max(0, 60 - Int(Date().timeIntervalSince(used) / 3600)) }
                 return (s, app)
             }

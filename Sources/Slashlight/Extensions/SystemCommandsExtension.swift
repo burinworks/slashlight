@@ -1,11 +1,8 @@
 import AppKit
 import SlashlightKit
 
-/// Lock, sleep, restart, empty the trash… as `/lock`, `/sleep` and so on, or by name in default search.
-/// Everything goes through public tools: `pmset`, `defaults`, Finder / System Events AppleScript and NSRunningApplication.
 final class SystemCommandsExtension: Extension {
     struct Command {
-        /// Typed after `/`, e.g. "lock".
         var name: String
         var title: String
         var subtitle: String
@@ -26,7 +23,6 @@ final class SystemCommandsExtension: Extension {
     override func search(_ query: Query) async throws -> [Section] {
         let text = query.text.trimmingCharacters(in: .whitespaces)
         if query.mode == .scoped && text.isEmpty { return [Section("System", Self.commands.map(item))] }
-        // Plain typing only gets a strong match (a contiguous match of at least 3 characters), so "sl" does not offer Sleep.
         if query.mode == .default && text.count < 3 { return [] }
         if query.mode == .command && text.isEmpty { return [] }
         let minimum = query.mode == .default ? 900 : Int.min
@@ -45,11 +41,8 @@ final class SystemCommandsExtension: Extension {
              primary: Action(c.title, icon: .symbol(c.symbol), destructive: c.destructive) { await c.run() })
     }
 
-    // MARK: Commands
-
     private static let commands: [Command] = [
         Command(name: "lock", title: "Lock Screen", subtitle: "Show the login window", symbol: "lock", keywords: ["lock"]) {
-            // ⌃⌘Q is the system Lock Screen shortcut; posting it needs only Accessibility.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pressKey(12, [.maskCommand, .maskControl]) }
             return .close
         },
@@ -109,7 +102,6 @@ final class SystemCommandsExtension: Extension {
         },
         Command(name: "show-desktop", title: "Show Desktop", subtitle: "Move windows aside to reveal the desktop", symbol: "menubar.dock.rectangle",
                 keywords: ["desktop"]) {
-            // Launching Mission Control with argument 1 triggers its Show Desktop mode.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control")
@@ -123,7 +115,6 @@ final class SystemCommandsExtension: Extension {
         },
     ]
 
-    /// Runs AppleScript on the main thread; an error becomes the HUD, success closes (or shows `done`).
     private static func appleScript(_ source: String, done: String? = nil) -> Outcome {
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)

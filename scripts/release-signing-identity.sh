@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Run once: creates the self-signed "Slashlight" code-signing certificate that every release is signed with,
-# and stores it as the SIGNING_P12 / SIGNING_P12_PASSWORD repository secrets.
-#
-# Why: macOS remembers Accessibility and Screen Recording grants per signing identity. Ad-hoc builds have a
-# new identity every build, so each update looked like a new app. With one certificate, grants survive updates.
-# It is not an Apple Developer ID: Gatekeeper still asks on first open, exactly as before.
-#
-# Keep the printed backup somewhere safe (a password manager). Losing it means users grant permissions once more.
 set -euo pipefail
 REPO="${1:-burinworks/slashlight}"
 NAME="Slashlight"

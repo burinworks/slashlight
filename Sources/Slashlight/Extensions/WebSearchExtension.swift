@@ -1,8 +1,6 @@
 import AppKit
 import SlashlightKit
 
-/// The fallback at the bottom of default search: look the text up on the web.
-/// ↵ searches Google, ⌘↵ DuckDuckGo.
 final class WebSearchExtension: Extension {
     override var manifest: Manifest {
         Manifest(id: "web-search", title: "Search the Web", subtitle: "Google or DuckDuckGo for whatever you typed", icon: .symbol("globe"), recents: .hidden)
@@ -10,7 +8,6 @@ final class WebSearchExtension: Extension {
 
     override var triggers: [Trigger] { [.defaultSearch] }
 
-    /// Only a fallback; it has no screen of its own.
     override func rootView() -> ListView? { nil }
 
     override func search(_ query: Query) async throws -> [Section] {

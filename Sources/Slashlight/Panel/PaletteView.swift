@@ -44,8 +44,6 @@ struct PaletteView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    // MARK: Search row
-
     private var searchRow: some View {
         HStack(spacing: 10) {
             if let view = model.currentView {
@@ -82,8 +80,6 @@ struct PaletteView: View {
         .padding(.horizontal, 18)
         .frame(height: 60)
     }
-
-    // MARK: Results
 
     @ViewBuilder
     private var results: some View {
@@ -141,8 +137,6 @@ struct PaletteView: View {
         }
     }
 
-    // MARK: Footer
-
     private var footer: some View {
         HStack(spacing: 14) {
             ForEach(model.hints) { hint in
@@ -161,7 +155,6 @@ struct PaletteView: View {
     }
 }
 
-/// "Local build · abc1234", "Test · build 24", "Beta · build 24": which build is running. Stable builds have none.
 struct BuildTag: View {
     let text: String
 
@@ -209,7 +202,6 @@ struct DetailPane: View {
 
 
 
-/// Open terminals as small tabs: a dot for the state (green = task running), the title, and how long it has run.
 struct TerminalTabs: View {
     @ObservedObject var manager: TerminalManager
     let current: TerminalSession?

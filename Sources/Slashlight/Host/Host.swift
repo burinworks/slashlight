@@ -1,20 +1,17 @@
 import AppKit
 import SlashlightKit
 
-/// Owns the extensions, the panel and the HUD. Everything UI-facing goes through here.
 @MainActor
 final class Host {
     static let shared = Host()
 
     private(set) var extensions: [Extension] = []
-    /// Every extension, including turned-off ones (for the Settings window).
     private(set) var allExtensions: [Extension] = []
     private(set) var settings = Settings.load()
     lazy var model = PaletteModel(host: self)
     lazy var panel = PanelController(model: model)
     let hud = HUDController()
 
-    /// The app that was in front when the panel opened.
     private(set) var previousApp: NSRunningApplication?
 
     func start() async {
@@ -34,9 +31,7 @@ final class Host {
         }
     }
 
-    /// Every key Settings → Hotkeys shows, rebuilt with the global ones. The panel looks up its keys here.
     private(set) var hotkeyBindings: [HotkeyBinding] = []
-    /// Global keys macOS refused, usually because another app already uses them.
     private(set) var failedHotkeys: Set<String> = []
 
     func registerHotkeys() {
@@ -47,32 +42,26 @@ final class Host {
         for b in hotkeyBindings where b.scope == .global && !DevSuite.isActive {
             guard let s = b.shortcut else { continue }
             if b.owner == "window-management" && !settings.windowManagementHotkeys { continue }
-            // Never take ⌘C and the like from every app; macOS's own keys would never arrive anyway.
             if ReservedKeys.reason(s, scope: .global) != nil { failedHotkeys.insert(b.id); continue }
             if !HotKeyCenter.shared.register(s, handler: { b.run(s) }) { failedHotkeys.insert(b.id) }
         }
     }
 
-    /// The panel's key for `pressed`: Slashlight's own first, then the open extension's.
     func panelHotkey(_ pressed: Shortcut, extensionID: String?) -> HotkeyBinding? {
         hotkeyBindings.first { $0.scope == .system && $0.shortcut == pressed }
             ?? hotkeyBindings.first { $0.scope == .local && $0.itemActionID == nil && $0.owner == extensionID && $0.shortcut == pressed }
     }
 
-    /// The key an item action runs on: the user's choice from Settings → Hotkeys, else the action's own.
     func itemActionKey(_ action: Action, extensionID: String?) -> Shortcut? {
         guard let extensionID, let b = hotkeyBindings.first(where: { $0.owner == extensionID && $0.itemActionID == action.id })
         else { return action.shortcut }
         return b.shortcut
     }
 
-    /// A local key of `extensionID`'s, for screens that handle keys themselves (the terminal, Insights).
     func localHotkey(_ pressed: Shortcut, extensionID: String) -> HotkeyBinding? {
         hotkeyBindings.first { $0.scope == .local && $0.itemActionID == nil && $0.owner == extensionID && $0.shortcut == pressed }
     }
 
-    /// Runs an extension's hotkey action. A local one acts on the panel like any action; a global one opens the
-    /// panel only when it pushes a screen.
     func runHotkey(_ action: HotkeyAction, pressed: Shortcut, extensionID: String) {
         Task {
             do {
@@ -98,7 +87,6 @@ final class Host {
         }
     }
 
-    /// Saves settings from the Settings window and applies what changed.
     func update(_ change: (inout Settings) -> Void) {
         var s = Settings.load()
         change(&s)
@@ -115,8 +103,6 @@ final class Host {
         await loadExtensions()
         registerHotkeys()
     }
-
-    // MARK: Panel
 
     var isVisible: Bool { panel.isVisible }
 
@@ -149,7 +135,6 @@ final class Host {
         pasteClipboard()
     }
 
-    /// Pastes what is on the clipboard now (all of its formats) into the app that was in front.
     func pasteClipboard() {
         hide()
         if NSRunningApplication.current.isActive { previousApp?.activate() }

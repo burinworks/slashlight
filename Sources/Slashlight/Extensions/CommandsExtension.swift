@@ -1,24 +1,16 @@
 import AppKit
 import SlashlightKit
 
-/// Every `/command` in one place: the user's own from `~/Library/Application Support/Slashlight/commands/commands.json`
-/// and Raycast script commands from `…/Slashlight/script-commands/`.
-/// A `{query}` placeholder in `run` turns a command into a quicklink: `/gh slashlight` fills it with "slashlight"
-/// (URL-encoded for url and http, shell-quoted for shell, as typed otherwise).
 final class CommandsExtension: Extension {
     struct Command: Codable {
-        /// Typed after `/`, e.g. "turn-light-on".
         var name: String
         var title: String?
         var icon: String?
-        /// "shell" | "url" | "shortcut" | "http" | "applescript"
         var type: String
-        /// Shell command, URL, Shortcuts name, request URL or AppleScript source.
         var run: String
         var method: String?
         var body: String?
         var headers: [String: String]?
-        /// "ctrl+opt+l": the key that runs it from anywhere, until changed in Settings → Hotkeys.
         var hotkey: String?
     }
 
@@ -43,8 +35,6 @@ final class CommandsExtension: Extension {
 
     override func deactivate() async { await scripts.deactivate() }
 
-    /// A global key slot for every command and script: `hotkey` in commands.json (or `@slashlight.hotkey` in a
-    /// script) is its default, Settings → Hotkeys can change it. One that needs a search term opens the panel on it.
     override var hotkeys: [HotkeyAction] {
         reloadIfChanged()
         let own = commands.map { c in
@@ -69,18 +59,15 @@ final class CommandsExtension: Extension {
     static func hotkeyID(command name: String) -> String { "command:\(name)" }
     static func hotkeyTitle(_ name: String, _ title: String?) -> String { title.map { "/\(name) · \($0)" } ?? "/\(name)" }
 
-    /// Opens the panel with "/name " typed, ready for the search term.
     static func ask(for name: String) {
         Host.shared.show()
         Host.shared.model.text = "/\(name) "
     }
 
-    /// The key a command or script has now, shown on its row.
     static func key(_ hotkeyID: String) -> Shortcut? {
         Host.shared.hotkeyBindings.first { $0.id == "commands/\(hotkeyID)" }?.shortcut
     }
 
-    /// Opens Settings → Hotkeys on this one command.
     static func setHotkey(_ name: String) -> Action {
         Action("Set Hotkey…", icon: .symbol("keyboard"), shortcut: Shortcut("h", [.command, .shift])) {
             SettingsWindowController.shared.show(tab: .hotkeys, hotkeyFilter: "/\(name)")
@@ -100,7 +87,6 @@ final class CommandsExtension: Extension {
 
     override func search(_ query: Query) async throws -> [Section] {
         reloadIfChanged()
-        // "gh slashlight": the first word picks the command, the rest is its {query} argument.
         let text = query.text.trimmingCharacters(in: .whitespaces)
         let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
         let argument = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
@@ -108,7 +94,6 @@ final class CommandsExtension: Extension {
             if !argument.isEmpty && Self.takesArgument(c) { return Fuzzy.score(parts[0], c.name).map { ($0, item(c, argument: argument)) } }
             return Fuzzy.score(text, c.name).map { ($0, item(c, argument: "")) }
         }
-        // Sorted by score; the order is stable, so ties keep commands.json first, then scripts.
         let matches = (own + scripts.scored(query.text)).enumerated()
             .sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }
             .map(\.element.item)
@@ -143,7 +128,6 @@ final class CommandsExtension: Extension {
 
     static func takesArgument(_ c: Command) -> Bool { c.run.contains("{query}") }
 
-    /// Replaces `{query}` in the command, escaped for its type.
     static func filling(_ c: Command, with argument: String) -> Command {
         guard takesArgument(c) else { return c }
         var allowed = CharacterSet.alphanumerics
@@ -222,7 +206,6 @@ final class CommandsExtension: Extension {
     }
 }
 
-/// The host's services with another support folder, so the merged script commands keep reading `script-commands/`.
 @MainActor
 private final class FolderContext: ExtensionContext {
     let base: ExtensionContext
