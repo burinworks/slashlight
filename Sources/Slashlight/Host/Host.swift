@@ -140,6 +140,9 @@ final class Host {
     func hide() {
         panel.hide()
         model.holdModifier = nil
+        for case let ext as ExternalExtension in extensions {
+            Task { await ext.suspendForeground() }
+        }
     }
 
     func showHUD(_ message: String) { hud.show(message) }

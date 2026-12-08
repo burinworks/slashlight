@@ -27,9 +27,9 @@ struct ConsentFlowTests {
         try manifest(hosts: ["a.example"])
     }
 
-    private func manifest(hosts: [String], why: [String: String]? = nil) throws {
+    private func manifest(hosts: [String], why: [String: String]? = nil, background: Bool? = nil) throws {
         let file = ExternalExtension.FileManifest(id: "consent-test", title: "Vault", triggers: ["command:vault"], exec: ["./ext.sh"],
-                                                  permissions: .init(network: .hosts(hosts)), why: why)
+                                                  permissions: .init(network: .hosts(hosts), background: background), why: why)
         try JSONEncoder().encode(file).write(to: folder.appendingPathComponent("manifest.json"))
     }
 
@@ -134,5 +134,31 @@ struct ConsentFlowTests {
         p.subprocesses = true
         let r = ConsentRequest(id: "scripts/x", title: "x", source: "/tmp/x.sh", lines: p.lines, why: [:], isUpdate: false, isUndeclaredScript: true)
         #expect(r.note == "This script didn’t say what it needs. It can’t use the internet or read your files.")
+    }
+
+    private func approvedAndRunning() async throws -> ExternalExtension {
+        let ext = try load()
+        _ = try await ext.search(Query(text: "", mode: .scoped))
+        ext.allow()
+        _ = try await ext.search(Query(text: "", mode: .scoped))
+        #expect(ext.isRunning)
+        return ext
+    }
+
+    @Test func stopsOnHide() async throws {
+        let ext = try await approvedAndRunning()
+        await ext.suspendForeground()
+        #expect(!ext.isRunning)
+        _ = try await ext.search(Query(text: "", mode: .scoped))
+        #expect(ext.isRunning)
+        await ext.deactivate()
+    }
+
+    @Test func keepsRunningWithBackground() async throws {
+        try manifest(hosts: ["a.example"], background: true)
+        let ext = try await approvedAndRunning()
+        await ext.suspendForeground()
+        #expect(ext.isRunning)
+        await ext.deactivate()
     }
 }

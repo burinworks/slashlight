@@ -163,7 +163,7 @@ Seatbelt only lets an `allow` override a `deny` written with the same operation 
 | `files` | Sandbox read and write rules for the listed folders, with the never-allowed list denied on top |
 | clipboard (never readable) | The sandbox always denies the pasteboard service. `copy` goes through the host |
 | `defaultSearch` | The host only sends plain typing to extensions that have it |
-| `background` | The host stops the process when the panel closes, unless granted (not enforced yet) |
+| `background` | The host stops the process when the panel closes, unless granted |
 | `open` | Sandbox `lsopen` rule |
 | `subprocesses` | Sandbox `process-exec` rule. Children inherit the same sandbox |
 | Accessibility, Screen Recording | The extension is spawned as its own responsible process, so the TCC grants stay with Slashlight; the sandbox also denies the window server and `com.apple.axserver` |

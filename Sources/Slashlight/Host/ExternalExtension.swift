@@ -205,6 +205,11 @@ final class ExternalExtension: Extension {
         decision = nil
     }
 
+    func suspendForeground() async {
+        guard !granted.background else { return }
+        await deactivate()
+    }
+
     override func rootView() -> ListView? {
         if let request = pendingConsent { return consentScreen(request) }
         return super.rootView()
