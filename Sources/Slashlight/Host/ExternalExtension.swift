@@ -112,7 +112,7 @@ final class ExternalExtension: Extension {
 
     private func decide() {
         guard decision == nil else { return }
-        fingerprint = (try? ExtensionFingerprint.of(folder: directory)) ?? ""
+        fingerprint = (try? ExtensionFingerprint.cached(folder: directory).hash) ?? ""
         let d = approvals.decide(id: file.id, fingerprint: fingerprint, requested: requested)
         decision = d
         switch d {

@@ -48,4 +48,20 @@ struct FingerprintTests {
         try "two".write(to: outside, atomically: true, encoding: .utf8)
         #expect(try ExtensionFingerprint.of(folder: folder) == before)
     }
+
+    @Test func cachedSkipsHashingUnchangedFiles() throws {
+        let first = try ExtensionFingerprint.cached(folder: folder)
+        let second = try ExtensionFingerprint.cached(folder: folder)
+        #expect(first.hash == (try ExtensionFingerprint.of(folder: folder)))
+        #expect(second.hash == first.hash)
+        #expect(second.reused)
+        let h = try FileHandle(forWritingTo: folder.appendingPathComponent("lib/run.sh"))
+        try h.seekToEnd()
+        try h.write(contentsOf: Data([0x21]))
+        try h.close()
+        let third = try ExtensionFingerprint.cached(folder: folder)
+        #expect(!third.reused)
+        #expect(third.hash == (try ExtensionFingerprint.of(folder: folder)))
+        #expect(third.hash != first.hash)
+    }
 }
