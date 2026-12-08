@@ -13,7 +13,7 @@ import Foundation
 ///   Services (`open`), unless `open` is granted. An app opened that way runs outside the sandbox.
 struct Sandbox {
     var permissions: ExtensionPermissions
-    /// The extension's folder: read and write.
+    /// The extension's folder: read only, so it can't rewrite its own code and dodge the fingerprint.
     var ownFolder: URL?
     /// A script's folder: read only, so it can read itself and files next to it.
     var scriptFolder: URL?
@@ -78,9 +78,9 @@ struct Sandbox {
         let never = ExtensionPermissions.neverAllowed.map { home.appendingPathComponent($0) }
         p.append("(deny file-read-data file-write* \(subpaths(never)))")
         // Last, so they win over the Library rule above.
-        let own = [ownFolder, dataFolder, tempFolder].compactMap { $0 }
-        p.append("(allow file-read-data file-write* \(subpaths(own)))")
-        if let scriptFolder { p.append("(allow file-read-data (subpath \(path(scriptFolder))))") }
+        p.append("(allow file-read-data file-write* \(subpaths([dataFolder, tempFolder])))")
+        let readOnly = [ownFolder, scriptFolder].compactMap { $0 }
+        if !readOnly.isEmpty { p.append("(allow file-read-data \(subpaths(readOnly)))") }
 
         if permissions.network == .none { p.append("(deny network*)") }
         if !permissions.subprocesses { p.append("(deny process-fork)") }

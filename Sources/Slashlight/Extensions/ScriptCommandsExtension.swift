@@ -33,6 +33,7 @@ final class ScriptCommandsExtension: Extension {
         /// Nil with `permissionError` when a line names something that can't be granted.
         let permissions: ExtensionPermissions?
         let permissionError: String?
+        let declaresPermissions: Bool
         /// `# @slashlight.hotkey ctrl+opt+j`: its key until changed in Settings → Hotkeys.
         var hotkey: Shortcut?
     }
@@ -42,6 +43,7 @@ final class ScriptCommandsExtension: Extension {
     /// Inline mode: first output line per script, and when it was produced.
     private var inline: [String: (line: String, date: Date)] = [:]
     private var inlineRunning: Set<String> = []
+    private let consent = ScriptConsent()
 
     override var manifest: Manifest {
         Manifest(id: "script-commands", title: "Script Commands", icon: .symbol("scroll"))
@@ -158,25 +160,39 @@ final class ScriptCommandsExtension: Extension {
     // MARK: Running
 
     private func run(_ s: Script, _ args: [String]) async -> Outcome {
+        guard let headers = s.permissions else { return .hud(s.permissionError ?? "Can't read this script's permissions") }
+        let id = "scripts/\(s.name)"
+        let check = consent.check(id: id, title: s.title, url: s.url, headers: headers, declared: s.declaresPermissions)
+        guard let granted = check.granted else {
+            guard let request = check.request else { return .stay }
+            return .push(ConsentScreen.make(request, icon: s.icon, extensionID: nil,
+                                            allow: { [consent] in consent.approve(id: id, url: s.url, permissions: consent.requested(id: id, headers: headers)) },
+                                            deny: {},
+                                            next: { [weak self] in await self?.run(s, args) }))
+        }
+        return await run(s, args, granted: granted)
+    }
+
+    private func run(_ s: Script, _ args: [String], granted: ExtensionPermissions) async -> Outcome {
         let args = Self.encode(args, for: s.arguments)
         switch s.mode {
         case "silent":
             Task { [weak self] in
-                let r = await Self.capture(s, args)
+                let r = await Self.capture(s, args, granted)
                 let line = Self.lastLine(r.output)
                 if !line.isEmpty { self?.context.showHUD(line) } else if r.status != 0 { self?.context.showHUD("\(s.title) failed (\(r.status))") }
             }
             return .close
         case "compact":
-            let r = await Self.capture(s, args)
+            let r = await Self.capture(s, args, granted)
             let line = Self.lastLine(r.output)
             return .hud(line.isEmpty ? (r.status == 0 ? "\(s.title): done" : "\(s.title) failed (\(r.status))") : line)
         case "inline":
-            let r = await Self.capture(s, args)
+            let r = await Self.capture(s, args, granted)
             inline[s.name] = (Self.firstLine(r.output), Date())
             return .stay
         default:
-            return .push(stream(s, args))
+            return .push(stream(s, args, granted: granted))
         }
     }
 
@@ -194,10 +210,11 @@ final class ScriptCommandsExtension: Extension {
     }
 
     /// fullOutput mode: streams stdout and stderr into the detail area, like the Terminal extension.
-    private func stream(_ s: Script, _ args: [String]) -> ListView {
+    private func stream(_ s: Script, _ args: [String], granted: ExtensionPermissions) -> ListView {
         let detail = DetailModel(text: "", isRunning: true)
+        let exit = ExitBox()
         let process: ExtensionProcess
-        do { process = try Self.process(s, args) } catch {
+        do { process = try Self.process(s, args, granted) } catch {
             detail.text = error.localizedDescription
             detail.isRunning = false
             return ListView(title: s.title, icon: s.icon, placeholder: "", detail: detail) { _ in [] }
@@ -218,6 +235,7 @@ final class ScriptCommandsExtension: Extension {
                 MainActor.assumeIsolated {
                     process.stdout?.readabilityHandler = nil
                     detail.isRunning = false
+                    exit.status = status
                     if status != 0 { detail.text += "\n[exit \(status)]" }
                     self?.context.refresh()
                 }
@@ -237,10 +255,21 @@ final class ScriptCommandsExtension: Extension {
                      primary: Action("Copy Output") { self.context.copy(detail.text); return .hud("Output copied") },
                      secondary: Action("Paste Output") { .paste(detail.text) }),
                 Item(id: "again", title: "Run Again", icon: .symbol("arrow.clockwise"),
-                     primary: Action("Run Again") { .push(self.stream(s, args)) }),
+                     primary: Action("Run Again") { .push(self.stream(s, args, granted: granted)) }),
                 Item(id: "open", title: "Open Script", icon: .symbol("doc.text"),
                      primary: Action("Open Script") { NSWorkspace.shared.open(s.url); return .close }),
             ]
+            if let status = exit.status, status != 0, granted.network == .none, let headers = s.permissions,
+               let request = self.consent.networkRequest(id: "scripts/\(s.name)", title: s.title, url: s.url, headers: headers) {
+                items.insert(Item(id: "allow-network", title: "Allow Network for This Script", subtitle: "Shows what it will be allowed to do first",
+                                  icon: .symbol("globe"),
+                                  primary: Action("Allow Network") { [consent = self.consent] in
+                                      .push(ConsentScreen.make(request, icon: s.icon, extensionID: nil,
+                                                               allow: { consent.allowNetwork(id: "scripts/\(s.name)", url: s.url, headers: headers) },
+                                                               deny: {},
+                                                               next: { [weak self] in await self?.run(s, args) }))
+                                  }), at: 0)
+            }
             return [Section(detail.isRunning ? "Running" : "Finished", items.filter { Fuzzy.score(q.text, $0.title) != nil })]
         }
     }
@@ -251,7 +280,13 @@ final class ScriptCommandsExtension: Extension {
         if let last = inline[s.name], Date().timeIntervalSince(last.date) < s.refreshTime { return }
         inlineRunning.insert(s.name)
         Task { [weak self] in
-            let r = await Self.capture(s, [])
+            guard let headers = s.permissions,
+                  let granted = self?.consent.check(id: "scripts/\(s.name)", title: s.title, url: s.url, headers: headers,
+                                                    declared: s.declaresPermissions).granted else {
+                self?.inlineRunning.remove(s.name)
+                return
+            }
+            let r = await Self.capture(s, [], granted)
             guard let self else { return }
             self.inlineRunning.remove(s.name)
             self.inline[s.name] = (Self.firstLine(r.output).isEmpty ? (r.status == 0 ? "No output" : "Failed (\(r.status))") : Self.firstLine(r.output), Date())
@@ -260,10 +295,7 @@ final class ScriptCommandsExtension: Extension {
     }
 
     /// Output and errors share one pipe. The script gets a clean environment and none of Slashlight's permissions.
-    nonisolated private static func process(_ s: Script, _ args: [String]) throws -> ExtensionProcess {
-        guard let permissions = s.permissions else {
-            throw ExtensionProcess.LaunchError(errorDescription: s.permissionError ?? "Can't read this script's permissions")
-        }
+    nonisolated private static func process(_ s: Script, _ args: [String], _ permissions: ExtensionPermissions) throws -> ExtensionProcess {
         let id = "scripts/\(s.name)"
         let folders = Sandbox.folders(extensionID: id)
         let sandbox = Sandbox(permissions: permissions, scriptFolder: s.url.deletingLastPathComponent(), dataFolder: folders.data, tempFolder: folders.temp)
@@ -272,11 +304,11 @@ final class ScriptCommandsExtension: Extension {
     }
 
     /// Runs to completion (60 s at most) and returns the combined output.
-    private static func capture(_ s: Script, _ args: [String]) async -> (status: Int32, output: String) {
+    private static func capture(_ s: Script, _ args: [String], _ granted: ExtensionPermissions) async -> (status: Int32, output: String) {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p: ExtensionProcess
-                do { p = try process(s, args) } catch {
+                do { p = try process(s, args, granted) } catch {
                     cont.resume(returning: (-1, error.localizedDescription))
                     return
                 }
@@ -375,6 +407,7 @@ final class ScriptCommandsExtension: Extension {
                       refreshTime: max(10, meta["refreshTime"].flatMap(duration) ?? 10),
                       isExecutable: FileManager.default.isExecutableFile(atPath: url.path),
                       permissions: permissions, permissionError: permissionError,
+                      declaresPermissions: headers.keys.contains { $0 != "hotkey" },
                       hotkey: headers["hotkey"].flatMap(Shortcut.init(string:)))
     }
 
@@ -451,4 +484,9 @@ final class ScriptCommandsExtension: Extension {
         let url = folder.appendingPathComponent("hello-world.sh")
         fm.createFile(atPath: url.path, contents: Data(example.utf8), attributes: [.posixPermissions: 0o755])
     }
+}
+
+
+private final class ExitBox {
+    var status: Int32?
 }

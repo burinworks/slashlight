@@ -1,6 +1,6 @@
 # Extension permissions
 
-> Status: steps 1 and 2 of the rollout are done. Extensions and script commands run in a sandbox, with a clean environment, without Slashlight's privacy permissions, and copy through the host. Permissions are enforced as declared, but not yet shown to the user before the first run (step 3), and host lists don't filter hosts yet (step 4).
+> Status: steps 1–3 of the rollout are done. Extensions and script commands run in a sandbox, with a clean environment, without Slashlight's privacy permissions, and copy through the host. The user approves every permission before the first run and again when an update asks for more. Host lists don't filter hosts yet (step 4).
 
 An extension says in its `manifest.json` what it needs. Slashlight shows that list to the user in plain words before the extension runs for the first time, and enforces it: anything not declared is blocked by the operating system, not by asking the extension to behave.
 
@@ -49,7 +49,7 @@ An extension says in its `manifest.json` what it needs. Slashlight shows that li
 
 These cannot leak data on their own, so they need no permission:
 
-- Reading and writing its own folder (`Extensions/<id>/`) and its storage folder (`Application Support/Slashlight/ExtensionData/<id>/`).
+- Reading its own folder (`Extensions/<id>/`), and reading and writing its storage folder (`Application Support/Slashlight/ExtensionData/<id>/`). Its own folder is read-only, so it can't rewrite its code and dodge the update check.
 - Returning results, opening its own screens, showing a HUD.
 - Outcomes the user triggers by pressing a key: `.paste(text)` and `.close`. The host performs the paste, so the extension never gets Accessibility.
 - Putting text on the clipboard with `context.copy(text)`. The SDK sends it to the host, which writes the pasteboard; the extension process itself cannot open the pasteboard.
@@ -144,7 +144,7 @@ A script without these lines gets the deny-by-default set plus `subprocesses` (a
 `Sandbox.swift` builds one Seatbelt profile per launch and starts the program as `sandbox-exec -p <profile> -- <exec>`. The profile starts from `allow default`, so system libraries, fonts and interpreters work, then takes away:
 
 1. Reading and writing the home folder and the per-user temp area (`/var/folders/…`). Writing anywhere else except `/dev` and `/tmp`.
-2. Then gives back the granted folders, takes away the never-allowed list again, and finally gives back the extension's own folder, `ExtensionData/<id>` and its `TMPDIR` (`…/T/Slashlight Extensions/<id>`). A script gets read access to the script folder.
+2. Then gives back the granted folders, takes away the never-allowed list again, and finally gives back `ExtensionData/<id>` and its `TMPDIR` (read and write) and the extension's own folder (read only) (`…/T/Slashlight Extensions/<id>`). A script gets read access to the script folder.
 3. The network, forking, and Launch Services (`lsopen`), unless granted.
 4. Always: the pasteboard, the Keychain (`SecurityServer`), Apple Events, `tccd`, the window server, screen capture, Accessibility (`com.apple.axserver`), the camera, the microphone and new launchd jobs.
 
@@ -178,7 +178,7 @@ Seatbelt only lets an `allow` override a `deny` written with the same operation 
 
 1. ✅ Spawn extensions as their own responsible process, with a clean environment (`ExtensionProcess`).
 2. ✅ Sandbox with deny-by-default plus the always-allowed set; read `permissions` but grant everything declared without prompting (`Sandbox`, `ExtensionPermissions`, `SandboxTests`).
-3. First-run and update screens; hash tracking.
+3. ✅ First-run and update screens; hash tracking (`ExtensionFingerprint`, `ApprovalStore`, `ConsentView`, `ConsentFlowTests`). Approvals live in `permissions.json`, apart from `settings.json`.
 4. Filtering proxy for host lists.
 5. Extension store: a GitHub index listing each extension's source, version, file hashes and permissions, checked in CI. Slashlight refuses a store install whose hashes don't match.
 

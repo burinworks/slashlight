@@ -25,6 +25,10 @@ enum ExtensionFingerprint {
         return hex(SHA256.hash(data: Data(lines.sorted().joined(separator: "\n").utf8)))
     }
 
+    static func of(file: URL) throws -> String {
+        hex(SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)))
+    }
+
     private static func hex(_ digest: SHA256.Digest) -> String {
         digest.map { String(format: "%02x", $0) }.joined()
     }

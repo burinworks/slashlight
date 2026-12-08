@@ -57,6 +57,26 @@ struct SandboxTests {
         #expect(try String(contentsOf: secret, encoding: .utf8) == "top secret")
     }
 
+    @Test func ownFolderIsReadOnly() throws {
+        defer { cleanUp() }
+        let own = homeFolder.appendingPathComponent("own", isDirectory: true)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try "code".write(to: own.appendingPathComponent("main.sh"), atomically: true, encoding: .utf8)
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        var p = ExtensionPermissions()
+        p.subprocesses = true
+        let sandbox = Sandbox(permissions: p, ownFolder: own, dataFolder: folders.data, tempFolder: folders.temp)
+        sandbox.prepare()
+        let process = try ExtensionProcess(executable: URL(fileURLWithPath: "/bin/sh"),
+                                           arguments: ["-c", "cat '\(own.path)/main.sh' && echo x > '\(own.path)/x'; echo ok > '\(folders.data.path)/ok'"],
+                                           directory: own, extensionID: "sandbox-test", sandbox: sandbox, pipeStdin: false)
+        let out = String(decoding: process.stdout?.readDataToEndOfFile() ?? Data(), as: UTF8.self)
+        _ = process.waitUntilExit()
+        #expect(out.contains("code"))
+        #expect(!FileManager.default.fileExists(atPath: own.appendingPathComponent("x").path))
+        #expect(FileManager.default.fileExists(atPath: folders.data.appendingPathComponent("ok").path))
+    }
+
     @Test func writesWhereItWasGiven() throws {
         defer { cleanUp() }
         var p = ExtensionPermissions()
@@ -265,7 +285,7 @@ struct SandboxTests {
         #expect(throws: (any Error).self) { try ExternalExtension(file: searchy, directory: dir) }
         let allowed = try manifest(#"{"id":"x","title":"X","triggers":["default"],"exec":["./x"],"permissions":{"defaultSearch":true,"network":"any"}}"#)
         let ext = try ExternalExtension(file: allowed, directory: dir)
-        #expect(ext.granted.network == .any && ext.granted.defaultSearch)
+        #expect(ext.requested.network == .any && ext.requested.defaultSearch)
         let clash = try manifest(#"{"id":"clipboard","title":"X","triggers":[],"exec":["./x"]}"#)
         #expect(throws: (any Error).self) { try ExternalExtension(file: clash, directory: dir, reservedIDs: ["clipboard"]) }
         let sneaky = try manifest(#"{"id":"../settings","title":"X","triggers":[],"exec":["./x"]}"#)
