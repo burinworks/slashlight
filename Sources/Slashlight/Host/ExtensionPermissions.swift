@@ -6,7 +6,6 @@ struct ExtensionPermissions: Equatable, Codable {
     enum Network: Equatable, Codable {
         case none
         case any
-        /// Until the filtering proxy ships, a host list lets the extension connect anywhere (rollout step 4).
         case hosts([String])
     }
 

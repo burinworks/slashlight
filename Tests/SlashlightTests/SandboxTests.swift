@@ -57,6 +57,35 @@ struct SandboxTests {
         #expect(try String(contentsOf: secret, encoding: .utf8) == "top secret")
     }
 
+    @Test func rawSocketBypassFails() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        #expect(try run(p, "/usr/bin/nc", ["-z", "-w", "2", "1.1.1.1", "443"]).status != 0)
+    }
+
+    @Test func proxyFailureMeansNoNetwork() {
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        let closed = Sandbox(permissions: p, dataFolder: folders.data, tempFolder: folders.temp)
+        #expect(closed.profile.contains("(deny network*)"))
+        var open = closed
+        open.proxyPort = 4321
+        #expect(!open.profile.contains("(deny network*)"))
+        #expect(open.profile.contains("localhost:4321"))
+    }
+
+    @Test func hostListGetsProxyEnvironment() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let env = try run(p, "/usr/bin/env", []).output
+        #expect(env.contains("HTTPS_PROXY=http://127.0.0.1:"))
+        #expect(env.contains("http_proxy=http://127.0.0.1:"))
+        #expect(!env.contains("NO_PROXY"))
+    }
+
     @Test func ownFolderIsReadOnly() throws {
         defer { cleanUp() }
         let own = homeFolder.appendingPathComponent("own", isDirectory: true)

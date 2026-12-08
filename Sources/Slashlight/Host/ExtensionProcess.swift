@@ -24,6 +24,7 @@ final class ExtensionProcess: @unchecked Sendable {
     private var exitStatus: Int32?
     private var exitWaiters: [(Int32) -> Void] = []
     private var source: DispatchSourceProcess?
+    private var proxy: HostFilterProxy?
 
     struct LaunchError: LocalizedError {
         let errorDescription: String?
@@ -43,6 +44,10 @@ final class ExtensionProcess: @unchecked Sendable {
         if let sandbox {
             env["TMPDIR"] = sandbox.tempFolder.path + "/"
             env["SLASHLIGHT_DATA_DIR"] = sandbox.dataFolder.path
+            if let port = sandbox.proxyPort {
+                let url = "http://127.0.0.1:\(port)"
+                for key in ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"] { env[key] = url }
+            }
         }
         return env
     }
@@ -54,6 +59,12 @@ final class ExtensionProcess: @unchecked Sendable {
     ///   - sandbox: the rules to run under; nil only for Slashlight's own helpers and tests.
     init(executable: URL, arguments: [String], directory: URL, extensionID: String, sandbox: Sandbox?,
          pipeStdin: Bool, stdout outFD: Int32? = nil, stderr errFD: Int32? = nil) throws {
+        var sandbox = sandbox
+        var proxy: HostFilterProxy?
+        if case .hosts(let hosts) = sandbox?.permissions.network, sandbox?.proxyPort == nil {
+            proxy = try? HostFilterProxy(hosts: hosts)
+            sandbox?.proxyPort = proxy?.port
+        }
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
@@ -116,9 +127,11 @@ final class ExtensionProcess: @unchecked Sendable {
         var child: pid_t = 0
         let rc = posix_spawn(&child, program.path, &actions, &attrs, &cArgs, &cEnv)
         guard rc == 0 else {
+            proxy?.stop()
             throw LaunchError(errorDescription: "Couldn't start \(executable.lastPathComponent): \(String(cString: strerror(rc)))")
         }
         pid = child
+        self.proxy = proxy
         // The child holds its own copies now; keep only our ends.
         try? inPipe?.fileHandleForReading.close()
         try? outPipe?.fileHandleForWriting.close()
@@ -175,6 +188,7 @@ final class ExtensionProcess: @unchecked Sendable {
         exitWaiters.removeAll()
         lock.unlock()
         source?.cancel()
+        proxy?.stop()
         waiters.forEach { $0(status) }
     }
 

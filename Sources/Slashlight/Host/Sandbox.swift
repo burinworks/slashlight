@@ -21,6 +21,7 @@ struct Sandbox {
     var dataFolder: URL
     /// This extension's `TMPDIR`: read and write.
     var tempFolder: URL
+    var proxyPort: UInt16?
 
     static let executable = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
 
@@ -82,7 +83,17 @@ struct Sandbox {
         let readOnly = [ownFolder, scriptFolder].compactMap { $0 }
         if !readOnly.isEmpty { p.append("(allow file-read-data \(subpaths(readOnly)))") }
 
-        if permissions.network == .none { p.append("(deny network*)") }
+        switch permissions.network {
+        case .none: p.append("(deny network*)")
+        case .any: break
+        case .hosts:
+            if let proxyPort {
+                p.append("(deny network-outbound)")
+                p.append("(allow network-outbound (remote tcp \"localhost:\(proxyPort)\"))")
+            } else {
+                p.append("(deny network*)")
+            }
+        }
         if !permissions.subprocesses { p.append("(deny process-fork)") }
         // Clipboard, Keychain, Apple Events, and every way to use Slashlight's own privacy grants: Accessibility
         // (axserver), and the window server, which screenshots, the window list and synthetic keystrokes go through.

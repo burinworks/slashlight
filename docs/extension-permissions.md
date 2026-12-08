@@ -1,6 +1,6 @@
 # Extension permissions
 
-> Status: steps 1–3 of the rollout are done. Extensions and script commands run in a sandbox, with a clean environment, without Slashlight's privacy permissions, and copy through the host. The user approves every permission before the first run and again when an update asks for more. Host lists don't filter hosts yet (step 4).
+> Status: steps 1–4 of the rollout are done. Extensions and script commands run in a sandbox, with a clean environment, without Slashlight's privacy permissions, and copy through the host. The user approves every permission before the first run and again when an update asks for more. A host list lets the extension reach only those hosts, through a filtering proxy.
 
 An extension says in its `manifest.json` what it needs. Slashlight shows that list to the user in plain words before the extension runs for the first time, and enforces it: anything not declared is blocked by the operating system, not by asking the extension to behave.
 
@@ -179,7 +179,7 @@ Seatbelt only lets an `allow` override a `deny` written with the same operation 
 1. ✅ Spawn extensions as their own responsible process, with a clean environment (`ExtensionProcess`).
 2. ✅ Sandbox with deny-by-default plus the always-allowed set; read `permissions` but grant everything declared without prompting (`Sandbox`, `ExtensionPermissions`, `SandboxTests`).
 3. ✅ First-run and update screens; hash tracking (`ExtensionFingerprint`, `ApprovalStore`, `ConsentView`, `ConsentFlowTests`). Approvals live in `permissions.json`, apart from `settings.json`.
-4. Filtering proxy for host lists.
+4. ✅ Filtering proxy for host lists (`HostFilterProxy`, `HostFilterProxyTests`). If the proxy can't start, the extension runs with no network.
 5. Extension store: a GitHub index listing each extension's source, version, file hashes and permissions, checked in CI. Slashlight refuses a store install whose hashes don't match.
 
 Each step ships with a test extension that tries to break the rule (connect to an undeclared host, read `~/.ssh`, read the clipboard, take a screenshot, read `GITHUB_TOKEN`) and a test asserting it fails. These run in CI on GitHub's macOS runners.
