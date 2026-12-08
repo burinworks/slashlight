@@ -106,12 +106,22 @@ struct ConsentView: View {
     }
 }
 
+struct ConsentKeyGate {
+    static let delay: TimeInterval = 0.5
+    let shownAt: Date
+
+    func accepts(isRepeat: Bool, at now: Date = Date()) -> Bool {
+        !isRepeat && now.timeIntervalSince(shownAt) >= Self.delay
+    }
+}
+
 @MainActor
 enum ConsentScreen {
     static func make(_ request: ConsentRequest, icon: Icon, extensionID: String?,
                      allow: @escaping () -> Void, deny: @escaping () -> Void,
                      next: @escaping () async -> Outcome?) -> ListView {
         let list = ListView(title: request.title, icon: icon, placeholder: "") { _ in [] }
+        let keys = ConsentKeyGate(shownAt: Date())
         let finishAllow: (PaletteModel) -> Void = { model in
             allow()
             model.pop()
@@ -132,7 +142,7 @@ enum ConsentScreen {
         ) { event, model in
             switch KeyCodes.key(for: event) {
             case "return", "enter":
-                finishAllow(model)
+                if keys.accepts(isRepeat: event.isARepeat) { finishAllow(model) }
                 return true
             case "escape":
                 finishDeny(model)

@@ -161,4 +161,12 @@ struct ConsentFlowTests {
         #expect(ext.isRunning)
         await ext.deactivate()
     }
+
+    @Test func returnNeedsAFreshPressAfterAPause() {
+        let shown = Date()
+        let gate = ConsentKeyGate(shownAt: shown)
+        #expect(!gate.accepts(isRepeat: false, at: shown.addingTimeInterval(0.1)))
+        #expect(!gate.accepts(isRepeat: true, at: shown.addingTimeInterval(2)))
+        #expect(gate.accepts(isRepeat: false, at: shown.addingTimeInterval(0.6)))
+    }
 }
