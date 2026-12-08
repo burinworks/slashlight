@@ -161,7 +161,7 @@ final class ScriptCommandsExtension: Extension {
 
     private func run(_ s: Script, _ args: [String]) async -> Outcome {
         guard let headers = s.permissions else { return .hud(s.permissionError ?? "Can't read this script's permissions") }
-        let id = "scripts/\(s.name)"
+        let id = Self.approvalID(for: s.url)
         let check = consent.check(id: id, title: s.title, url: s.url, headers: headers, declared: s.declaresPermissions)
         guard let granted = check.granted else {
             guard let request = check.request else { return .stay }
@@ -260,12 +260,12 @@ final class ScriptCommandsExtension: Extension {
                      primary: Action("Open Script") { NSWorkspace.shared.open(s.url); return .close }),
             ]
             if let status = exit.status, status != 0, granted.network == .none, let headers = s.permissions,
-               let request = self.consent.networkRequest(id: "scripts/\(s.name)", title: s.title, url: s.url, headers: headers) {
+               let request = self.consent.networkRequest(id: Self.approvalID(for: s.url), title: s.title, url: s.url, headers: headers) {
                 items.insert(Item(id: "allow-network", title: "Allow Network for This Script", subtitle: "Shows what it will be allowed to do first",
                                   icon: .symbol("globe"),
                                   primary: Action("Allow Network") { [consent = self.consent] in
                                       .push(ConsentScreen.make(request, icon: s.icon, extensionID: nil,
-                                                               allow: { consent.allowNetwork(id: "scripts/\(s.name)", url: s.url, headers: headers) },
+                                                               allow: { consent.allowNetwork(id: Self.approvalID(for: s.url), url: s.url, headers: headers) },
                                                                deny: {},
                                                                next: { [weak self] in await self?.run(s, args) }))
                                   }), at: 0)
@@ -281,7 +281,7 @@ final class ScriptCommandsExtension: Extension {
         inlineRunning.insert(s.name)
         Task { [weak self] in
             guard let headers = s.permissions,
-                  let granted = self?.consent.check(id: "scripts/\(s.name)", title: s.title, url: s.url, headers: headers,
+                  let granted = self?.consent.check(id: Self.approvalID(for: s.url), title: s.title, url: s.url, headers: headers,
                                                     declared: s.declaresPermissions).granted else {
                 self?.inlineRunning.remove(s.name)
                 return
@@ -380,6 +380,10 @@ final class ScriptCommandsExtension: Extension {
             found.append(script)
         }
         return found.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    static func approvalID(for url: URL) -> String {
+        "scripts:" + Sandbox.realPath(url.standardizedFileURL.path)
     }
 
     static func parse(_ url: URL, _ source: String) -> Script? {

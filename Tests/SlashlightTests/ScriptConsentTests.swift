@@ -69,4 +69,17 @@ struct ScriptConsentTests {
         try "#!/bin/sh\necho bye\n".write(to: script, atomically: true, encoding: .utf8)
         #expect(try ExtensionFingerprint.of(file: script) != before)
     }
+
+    @Test func sameNameInAnotherFolderIsAnotherScript() throws {
+        let other = dir.appendingPathComponent("tools", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let twin = other.appendingPathComponent("hello.py")
+        try "#!/usr/bin/env python3\n# @raycast.title Hello\n".write(to: twin, atomically: true, encoding: .utf8)
+        #expect(ScriptCommandsExtension.approvalID(for: script) != ScriptCommandsExtension.approvalID(for: twin))
+        let sameFile = URL(fileURLWithPath: dir.path + "/./hello.sh")
+        #expect(ScriptCommandsExtension.approvalID(for: script) == ScriptCommandsExtension.approvalID(for: sameFile))
+        gate().approve(id: ScriptCommandsExtension.approvalID(for: script), url: script, permissions: try headers)
+        let r = gate().check(id: ScriptCommandsExtension.approvalID(for: twin), title: "Hello", url: twin, headers: try headers, declared: false)
+        #expect(r.granted == nil)
+    }
 }
