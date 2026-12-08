@@ -88,7 +88,7 @@ struct Sandbox {
         case .any: break
         case .hosts:
             if let proxyPort {
-                p.append("(deny network-outbound)")
+                p.append("(deny network*)")
                 p.append("(allow network-outbound (remote tcp \"localhost:\(proxyPort)\"))")
             } else {
                 p.append("(deny network*)")

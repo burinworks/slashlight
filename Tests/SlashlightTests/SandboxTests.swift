@@ -64,6 +64,22 @@ struct SandboxTests {
         #expect(try run(p, "/usr/bin/nc", ["-z", "-w", "2", "1.1.1.1", "443"]).status != 0)
     }
 
+    @Test func hostListCantListen() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        let sandbox = Sandbox(permissions: p, dataFolder: folders.data, tempFolder: folders.temp)
+        let port = Int.random(in: 40000...60000)
+        let process = try ExtensionProcess(executable: URL(fileURLWithPath: "/usr/bin/nc"), arguments: ["-l", "127.0.0.1", "\(port)"],
+                                           directory: URL(fileURLWithPath: "/"), extensionID: "sandbox-test", sandbox: sandbox, pipeStdin: false)
+        let exited = DispatchSemaphore(value: 0)
+        process.onExit { _ in exited.signal() }
+        let listening = exited.wait(timeout: .now() + 1.5) == .timedOut
+        process.terminate()
+        #expect(!listening, "the extension could accept connections")
+    }
+
     @Test func proxyFailureMeansNoNetwork() {
         var p = ExtensionPermissions()
         p.network = .hosts(["x.example"])
@@ -72,7 +88,6 @@ struct SandboxTests {
         #expect(closed.profile.contains("(deny network*)"))
         var open = closed
         open.proxyPort = 4321
-        #expect(!open.profile.contains("(deny network*)"))
         #expect(open.profile.contains("localhost:4321"))
     }
 
