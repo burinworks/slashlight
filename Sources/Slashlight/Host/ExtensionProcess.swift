@@ -142,6 +142,7 @@ final class ExtensionProcess: @unchecked Sendable {
         source.setEventHandler { [weak self] in self?.reap() }
         self.source = source
         source.resume()
+        DispatchQueue.global().async { [weak self] in self?.reap(blocking: false) }
     }
 
     var isRunning: Bool { lock.withLock { exitStatus == nil } }
@@ -177,9 +178,11 @@ final class ExtensionProcess: @unchecked Sendable {
         kill(-pid, SIGINT)
     }
 
-    private func reap() {
+    private func reap(blocking: Bool = true) {
         var raw: Int32 = 0
-        guard waitpid(pid, &raw, WNOHANG) == pid else { return }
+        var result: pid_t
+        repeat { result = waitpid(pid, &raw, blocking ? 0 : WNOHANG) } while result == -1 && errno == EINTR
+        guard result == pid else { return }
         let signal = raw & 0x7F
         let status = signal == 0 ? (raw >> 8) & 0xFF : 128 + signal
         lock.lock()
