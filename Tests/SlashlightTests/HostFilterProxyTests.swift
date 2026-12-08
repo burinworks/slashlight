@@ -16,6 +16,41 @@ struct HostFilterProxyTests {
         }
     }
 
+    @Test func malformedHostsNeverMatch() {
+        let patterns = ["*.cdn.example", "api.example.com"]
+        for host in ["127.0.0.1\0.cdn.example", "::1%.cdn.example", "1.1.1.1%.cdn.example", "a/b.cdn.example",
+                     "a..cdn.example", "-a.cdn.example", String(repeating: "a", count: 64) + ".cdn.example", "api.example.com\0"] {
+            #expect(!HostFilterProxy.allows(host, patterns), "\(host.debugDescription) should be blocked")
+        }
+    }
+
+    @Test func nulHostTunnelIs403() throws {
+        let origin = try EchoServer()
+        defer { origin.stop() }
+        let proxy = try HostFilterProxy(hosts: ["*.cdn.example"])
+        defer { proxy.stop() }
+        let reply = try Self.exchange(port: proxy.port, send: "CONNECT 127.0.0.1\0.cdn.example:\(origin.port) HTTP/1.1\r\n\r\n")
+        #expect(reply.hasPrefix("HTTP/1.1 403"))
+    }
+
+    @Test func privateAddressesAreRefused() {
+        for ip in ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1"] {
+            #expect(!HostFilterProxy.isPublic(ip), "\(ip) should be refused")
+        }
+        for ip in ["1.1.1.1", "140.82.112.5", "2606:4700:4700::1111"] {
+            #expect(HostFilterProxy.isPublic(ip), "\(ip) should be allowed")
+        }
+    }
+
+    @Test func declaredNameResolvingToLoopbackIs502() throws {
+        let origin = try EchoServer()
+        defer { origin.stop() }
+        let proxy = try HostFilterProxy(hosts: ["localhost.test"], resolve: { _ in "127.0.0.1" }, allowPrivateAddresses: false)
+        defer { proxy.stop() }
+        let reply = try Self.exchange(port: proxy.port, send: "CONNECT localhost.test:\(origin.port) HTTP/1.1\r\n\r\n")
+        #expect(reply.hasPrefix("HTTP/1.1 502"))
+    }
+
     @Test func connectToUndeclaredIs403() throws {
         let proxy = try HostFilterProxy(hosts: ["a.example"])
         defer { proxy.stop() }
@@ -33,7 +68,7 @@ struct HostFilterProxyTests {
     @Test func connectToDeclaredTunnels() throws {
         let origin = try EchoServer()
         defer { origin.stop() }
-        let proxy = try HostFilterProxy(hosts: ["origin.test"], resolve: { _ in "127.0.0.1" })
+        let proxy = try HostFilterProxy(hosts: ["origin.test"], resolve: { _ in "127.0.0.1" }, allowPrivateAddresses: true)
         defer { proxy.stop() }
         let reply = try Self.exchange(port: proxy.port, send: "CONNECT origin.test:\(origin.port) HTTP/1.1\r\n\r\n", then: "ping", until: "ping")
         #expect(reply.hasPrefix("HTTP/1.1 200"))
@@ -43,7 +78,7 @@ struct HostFilterProxyTests {
     @Test func plainHTTPToDeclaredHostIsForwarded() throws {
         let origin = try EchoServer()
         defer { origin.stop() }
-        let proxy = try HostFilterProxy(hosts: ["origin.test"], resolve: { _ in "127.0.0.1" })
+        let proxy = try HostFilterProxy(hosts: ["origin.test"], resolve: { _ in "127.0.0.1" }, allowPrivateAddresses: true)
         defer { proxy.stop() }
         let request = "GET http://origin.test:\(origin.port)/x HTTP/1.1\r\nHost: origin.test\r\n\r\n"
         let reply = try Self.exchange(port: proxy.port, send: request, until: "\r\n\r\n")
@@ -68,7 +103,8 @@ struct HostFilterProxyTests {
         addr.sin_addr.s_addr = inet_addr("127.0.0.1")
         let rc = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
         guard rc == 0 else { throw POSIXError(.ECONNREFUSED) }
-        _ = first.withCString { write(fd, $0, strlen($0)) }
+        let bytes = Array(first.utf8)
+        _ = bytes.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
         var out = ""
         var sentSecond = second == nil
         var buffer = [UInt8](repeating: 0, count: 4096)
@@ -78,7 +114,8 @@ struct HostFilterProxyTests {
             out += String(decoding: buffer[0..<n], as: UTF8.self)
             if !sentSecond, out.contains("\r\n\r\n") {
                 sentSecond = true
-                _ = second!.withCString { write(fd, $0, strlen($0)) }
+                let more = Array(second!.utf8)
+                _ = more.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
                 continue
             }
             if sentSecond, let marker, out.hasSuffix(marker), second == nil || out.contains("\r\n\r\n" + second!) { break }

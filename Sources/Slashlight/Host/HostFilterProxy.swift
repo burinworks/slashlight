@@ -6,19 +6,17 @@ final class HostFilterProxy: @unchecked Sendable {
     private let listener: NWListener
     private let patterns: [String]
     private let resolve: (String) -> String
+    private let allowPrivateAddresses: Bool
     private let queue = DispatchQueue(label: "dev.slashlight.host-filter-proxy")
 
     struct StartError: LocalizedError {
         var errorDescription: String? { "The network filter for this extension couldn't start" }
     }
 
-    convenience init(hosts: [String]) throws {
-        try self.init(hosts: hosts, resolve: { $0 })
-    }
-
-    init(hosts: [String], resolve: @escaping (String) -> String) throws {
+    init(hosts: [String], resolve: ((String) -> String)? = nil, allowPrivateAddresses: Bool = false) throws {
         patterns = hosts.map { $0.lowercased() }
-        self.resolve = resolve
+        self.resolve = resolve ?? { $0 }
+        self.allowPrivateAddresses = allowPrivateAddresses
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: params)
@@ -45,15 +43,70 @@ final class HostFilterProxy: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 
+    static func isDNSName(_ host: String) -> Bool {
+        guard !host.isEmpty, host.utf8.count <= 253 else { return false }
+        return host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+            guard (1...63).contains(label.utf8.count), label.first != "-", label.last != "-" else { return false }
+            return label.utf8.allSatisfy { (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D }
+        }
+    }
+
     static func allows(_ host: String, _ patterns: [String]) -> Bool {
         var h = host.lowercased()
         if h.hasSuffix(".") { h.removeLast() }
-        guard !h.isEmpty else { return false }
+        guard isDNSName(h) else { return false }
         return patterns.contains { raw in
             let p = raw.lowercased()
             if p.hasPrefix("*.") { return h.hasSuffix("." + p.dropFirst(2)) }
             return h == p
         }
+    }
+
+    static func isPublic(_ address: String) -> Bool {
+        var v4 = in_addr()
+        if inet_pton(AF_INET, address, &v4) == 1 { return isPublicV4(UInt32(bigEndian: v4.s_addr)) }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, address, &v6) == 1 else { return false }
+        let b = withUnsafeBytes(of: v6) { Array($0) }
+        if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
+            return isPublicV4(UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15]))
+        }
+        if b[0..<15].allSatisfy({ $0 == 0 }) { return false }
+        if b[0] == 0xFF || b[0] & 0xFE == 0xFC || (b[0] == 0xFE && b[1] & 0xC0 == 0x80) { return false }
+        return true
+    }
+
+    private static func isPublicV4(_ a: UInt32) -> Bool {
+        let blocked: [(UInt32, UInt32)] = [
+            (0x00000000, 8), (0x0A000000, 8), (0x64400000, 10), (0x7F000000, 8), (0xA9FE0000, 16),
+            (0xAC100000, 12), (0xC0A80000, 16), (0xC0000000, 24), (0xC6120000, 15), (0xE0000000, 3),
+        ]
+        return !blocked.contains { net, bits in a >> (32 - bits) == net >> (32 - bits) }
+    }
+
+    static func isIPLiteral(_ text: String) -> Bool {
+        var v4 = in_addr(), v6 = in6_addr()
+        return inet_pton(AF_INET, text, &v4) == 1 || inet_pton(AF_INET6, text, &v6) == 1
+    }
+
+    static func addresses(_ name: String) -> [String] {
+        if isIPLiteral(name) { return [name] }
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: IPPROTO_TCP,
+                             ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(name, nil, &hints, &list) == 0 else { return [] }
+        defer { freeaddrinfo(list) }
+        var out: [String] = []
+        var cursor = list
+        while let info = cursor?.pointee {
+            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if let addr = info.ai_addr,
+               getnameinfo(addr, info.ai_addrlen, &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
+                out.append(String(cString: buffer))
+            }
+            cursor = info.ai_next
+        }
+        return out
     }
 
     private static let headEnd = Data("\r\n\r\n".utf8)
@@ -105,7 +158,21 @@ final class HostFilterProxy: @unchecked Sendable {
 
     private func tunnel(_ client: NWConnection, host: String, port: UInt16, replyEstablished: Bool, forward: Data) {
         guard Self.allows(host, patterns), let nwPort = NWEndpoint.Port(rawValue: port) else { return reject(client) }
-        let upstream = NWConnection(host: NWEndpoint.Host(resolve(host)), port: nwPort, using: .tcp)
+        let explicitIP = Self.isIPLiteral(host) && patterns.contains(host.lowercased())
+        let target = resolve(host)
+        let allowPrivate = allowPrivateAddresses || explicitIP
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let address = Self.addresses(target).first { allowPrivate || Self.isPublic($0) }
+            self?.queue.async {
+                guard let self else { return client.cancel() }
+                guard let address else { return self.respond(client, "502 Bad Gateway") }
+                self.connect(client, address: address, port: nwPort, replyEstablished: replyEstablished, forward: forward)
+            }
+        }
+    }
+
+    private func connect(_ client: NWConnection, address: String, port nwPort: NWEndpoint.Port, replyEstablished: Bool, forward: Data) {
+        let upstream = NWConnection(host: NWEndpoint.Host(address), port: nwPort, using: .tcp)
         var settled = false
         upstream.stateUpdateHandler = { [weak self] state in
             guard let self, !settled else { return }
