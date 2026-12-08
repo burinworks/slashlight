@@ -8,12 +8,21 @@ final class HostFilterProxy: @unchecked Sendable {
     private let resolve: (String) -> String
     private let allowPrivateAddresses: Bool
     private let queue = DispatchQueue(label: "dev.slashlight.host-filter-proxy")
+    private let headTimeout: TimeInterval
+    private let maxConnections: Int
+    private var live: [ObjectIdentifier: NWConnection] = [:]
+    private var clients: Set<ObjectIdentifier> = []
+    private var waitingForHead: Set<ObjectIdentifier> = []
+    private var stopped = false
 
     struct StartError: LocalizedError {
         var errorDescription: String? { "The network filter for this extension couldn't start" }
     }
 
-    init(hosts: [String], resolve: ((String) -> String)? = nil, allowPrivateAddresses: Bool = false) throws {
+    init(hosts: [String], resolve: ((String) -> String)? = nil, allowPrivateAddresses: Bool = false,
+         headTimeout: TimeInterval = 10, maxConnections: Int = 64) throws {
+        self.headTimeout = headTimeout
+        self.maxConnections = maxConnections
         patterns = hosts.map { $0.lowercased() }
         self.resolve = resolve ?? { $0 }
         self.allowPrivateAddresses = allowPrivateAddresses
@@ -41,7 +50,26 @@ final class HostFilterProxy: @unchecked Sendable {
         self.port = port
     }
 
-    func stop() { listener.cancel() }
+    func stop() {
+        listener.cancel()
+        queue.async {
+            self.stopped = true
+            let all = Array(self.live.values)
+            self.live.removeAll()
+            self.clients.removeAll()
+            all.forEach { $0.cancel() }
+        }
+    }
+
+    private func track(_ c: NWConnection) { live[ObjectIdentifier(c)] = c }
+
+    private func close(_ c: NWConnection) {
+        let id = ObjectIdentifier(c)
+        live[id] = nil
+        clients.remove(id)
+        waitingForHead.remove(id)
+        c.cancel()
+    }
 
     static func isDNSName(_ host: String) -> Bool {
         guard !host.isEmpty, host.utf8.count <= 253 else { return false }
@@ -113,16 +141,28 @@ final class HostFilterProxy: @unchecked Sendable {
     private static let maxHead = 16 * 1024
 
     private func accept(_ client: NWConnection) {
+        guard !stopped else { return client.cancel() }
         client.start(queue: queue)
+        guard clients.count < maxConnections else { return respond(client, "503 Service Unavailable") }
+        let id = ObjectIdentifier(client)
+        track(client)
+        clients.insert(id)
+        waitingForHead.insert(id)
+        queue.asyncAfter(deadline: .now() + headTimeout) { [weak self] in
+            guard let self, self.waitingForHead.contains(id) else { return }
+            self.respond(client, "408 Request Timeout")
+        }
         readHead(client, Data())
     }
 
     private func readHead(_ client: NWConnection, _ soFar: Data) {
         client.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, done, error in
             guard let self else { return client.cancel() }
+            guard self.waitingForHead.contains(ObjectIdentifier(client)) else { return }
             var buffer = soFar
             if let data { buffer.append(data) }
             if let end = buffer.range(of: Self.headEnd) {
+                self.waitingForHead.remove(ObjectIdentifier(client))
                 self.route(client, buffer: buffer, headLength: end.upperBound - buffer.startIndex)
             } else if done || error != nil || buffer.count > Self.maxHead {
                 self.reject(client)
@@ -164,7 +204,7 @@ final class HostFilterProxy: @unchecked Sendable {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let address = Self.addresses(target).first { allowPrivate || Self.isPublic($0) }
             self?.queue.async {
-                guard let self else { return client.cancel() }
+                guard let self, !self.stopped else { return client.cancel() }
                 guard let address else { return self.respond(client, "502 Bad Gateway") }
                 self.connect(client, address: address, port: nwPort, replyEstablished: replyEstablished, forward: forward)
             }
@@ -173,6 +213,7 @@ final class HostFilterProxy: @unchecked Sendable {
 
     private func connect(_ client: NWConnection, address: String, port nwPort: NWEndpoint.Port, replyEstablished: Bool, forward: Data) {
         let upstream = NWConnection(host: NWEndpoint.Host(address), port: nwPort, using: .tcp)
+        track(upstream)
         var settled = false
         upstream.stateUpdateHandler = { [weak self] state in
             guard let self, !settled else { return }
@@ -187,7 +228,7 @@ final class HostFilterProxy: @unchecked Sendable {
                 self.pipe(upstream, to: client)
             case .failed, .waiting, .cancelled:
                 settled = true
-                upstream.cancel()
+                self.close(upstream)
                 self.respond(client, "502 Bad Gateway")
             default: break
             }
@@ -197,15 +238,21 @@ final class HostFilterProxy: @unchecked Sendable {
 
     private func pipe(_ from: NWConnection, to: NWConnection) {
         from.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, done, error in
-            if let data, !data.isEmpty { to.send(content: data, completion: .contentProcessed { _ in }) }
-            if done || error != nil {
+            guard let self else { return }
+            let finish = {
                 to.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
-                    from.cancel()
-                    to.cancel()
+                    self.queue.async {
+                        self.close(from)
+                        self.close(to)
+                    }
                 })
-            } else {
-                self?.pipe(from, to: to)
             }
+            guard let data, !data.isEmpty else { return done || error != nil ? finish() : self.pipe(from, to: to) }
+            to.send(content: data, completion: .contentProcessed { sendError in
+                self.queue.async {
+                    if done || error != nil || sendError != nil { finish() } else { self.pipe(from, to: to) }
+                }
+            })
         }
     }
 
@@ -213,8 +260,10 @@ final class HostFilterProxy: @unchecked Sendable {
 
     private func respond(_ client: NWConnection, _ status: String) {
         let reply = "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        client.send(content: Data(reply.utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
-            client.cancel()
+        waitingForHead.remove(ObjectIdentifier(client))
+        client.send(content: Data(reply.utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+            guard let self else { return client.cancel() }
+            self.queue.async { self.close(client) }
         })
     }
 }

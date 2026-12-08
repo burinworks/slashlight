@@ -51,6 +51,55 @@ struct HostFilterProxyTests {
         #expect(reply.hasPrefix("HTTP/1.1 502"))
     }
 
+    @Test func slowHeadIsDropped() throws {
+        let proxy = try HostFilterProxy(hosts: ["a.example"], headTimeout: 0.5)
+        defer { proxy.stop() }
+        let start = Date()
+        let reply = try Self.exchange(port: proxy.port, send: "CONNECT a.exa")
+        #expect(Date().timeIntervalSince(start) < 2.5)
+        #expect(reply.isEmpty || reply.hasPrefix("HTTP/1.1 408"))
+    }
+
+    @Test func connectionsAreCapped() throws {
+        let proxy = try HostFilterProxy(hosts: ["a.example"], maxConnections: 2)
+        defer { proxy.stop() }
+        let held = try (0..<2).map { _ in try Self.openIdle(port: proxy.port) }
+        defer { held.forEach { close($0) } }
+        usleep(200_000)
+        let reply = try Self.exchange(port: proxy.port, send: "CONNECT a.example:443 HTTP/1.1\r\n\r\n")
+        #expect(reply.hasPrefix("HTTP/1.1 503"))
+    }
+
+    @Test func stopClosesOpenTunnels() throws {
+        let origin = try EchoServer()
+        defer { origin.stop() }
+        let proxy = try HostFilterProxy(hosts: ["origin.test"], resolve: { _ in "127.0.0.1" }, allowPrivateAddresses: true)
+        let fd = try Self.openIdle(port: proxy.port)
+        defer { close(fd) }
+        let request = Array("CONNECT origin.test:\(origin.port) HTTP/1.1\r\n\r\n".utf8)
+        _ = request.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        var buffer = [UInt8](repeating: 0, count: 256)
+        #expect(read(fd, &buffer, buffer.count) > 0)
+        proxy.stop()
+        let start = Date()
+        let n = read(fd, &buffer, buffer.count)
+        #expect(n == 0)
+        #expect(Date().timeIntervalSince(start) < 2)
+    }
+
+    static func openIdle(port: UInt16) throws -> Int32 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var tv = timeval(tv_sec: 3, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let rc = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        guard rc == 0 else { close(fd); throw POSIXError(.ECONNREFUSED) }
+        return fd
+    }
+
     @Test func connectToUndeclaredIs403() throws {
         let proxy = try HostFilterProxy(hosts: ["a.example"])
         defer { proxy.stop() }
