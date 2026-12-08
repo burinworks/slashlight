@@ -641,21 +641,46 @@ private struct HotkeyRow: View {
 
 // MARK: Extensions
 
+func shortSummary(_ p: ExtensionPermissions) -> String {
+    var parts: [String] = []
+    if p.network != .none { parts.append("Network") }
+    if p.defaultSearch { parts.append("Typing") }
+    if p.subprocesses { parts.append("Programs") }
+    if p.open { parts.append("Open") }
+    for name in (p.write + p.read).map(ExtensionPermissions.folderName) where !parts.contains(name) { parts.append(name) }
+    if p.background { parts.append("Background") }
+    guard !parts.isEmpty else { return "No access" }
+    let shown = parts.prefix(3).joined(separator: " · ")
+    return parts.count > 3 ? shown + " +\(parts.count - 3)" : shown
+}
+
 private struct ExtensionsSettings: View {
     @ObservedObject var model: SettingsModel
+    @State private var detail: ExternalExtension?
+
+    private func permissionText(_ ext: ExternalExtension) -> String {
+        guard let approval = ApprovalStore.shared.approval(for: ext.manifest.id) else {
+            return ext.requested.isEmpty ? "No access" : "Not approved yet"
+        }
+        return shortSummary(approval.permissions)
+    }
 
     var body: some View {
         Form {
             Section {
                 ForEach(model.host.allExtensions.map(\.manifest), id: \.id) { m in
-                    let external = model.host.allExtensions.first { $0.manifest.id == m.id } is ExternalExtension
+                    let external = model.host.allExtensions.first { $0.manifest.id == m.id } as? ExternalExtension
                     Toggle(isOn: model.isEnabled(m.id)) {
                         HStack(spacing: 10) {
                             IconView(icon: m.icon, size: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(m.title)
-                                Text([m.subtitle, external ? "external" : "built-in", "v\(m.version)"].compactMap { $0 }.joined(separator: " · "))
+                                Text([m.subtitle, external != nil ? "external" : "built-in", "v\(m.version)"].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
+                                if let external {
+                                    Button(permissionText(external)) { detail = external }
+                                        .buttonStyle(.link).font(.caption)
+                                }
                             }
                         }
                     }
@@ -681,6 +706,61 @@ private struct ExtensionsSettings: View {
         }
         .formStyle(.grouped)
         .id(model.extensionsVersion)
+        .sheet(item: Binding(get: { detail.map(ExtensionRef.init) }, set: { detail = $0?.ext })) { ref in
+            ExtensionPermissionsDetail(ext: ref.ext) {
+                detail = nil
+                model.reloadExtensions()
+            }
+        }
+    }
+}
+
+private struct ExtensionRef: Identifiable {
+    let ext: ExternalExtension
+    let id: String
+
+    @MainActor init(_ ext: ExternalExtension) {
+        self.ext = ext
+        id = ext.manifest.id
+    }
+}
+
+private struct ExtensionPermissionsDetail: View {
+    let ext: ExternalExtension
+    let done: () -> Void
+
+    var body: some View {
+        let approval = ApprovalStore.shared.approval(for: ext.manifest.id)
+        let lines = (approval?.permissions ?? ext.requested).lines
+        VStack(alignment: .leading, spacing: 12) {
+            Text(ext.manifest.title).font(.headline)
+            if lines.isEmpty {
+                Text("No access beyond answering searches.").foregroundStyle(.secondary)
+            }
+            ForEach(lines, id: \.key) { line in
+                Label(line.text, systemImage: ConsentView.symbol(line.key))
+                    .foregroundStyle(line.risk == .high ? Color.red : Color.primary)
+            }
+            if let approval {
+                Text("Approved \(approval.approvedAt.formatted(date: .long, time: .omitted))")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Not approved yet. Slashlight asks the next time it runs.").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                if approval != nil {
+                    Button("Revoke", role: .destructive) {
+                        ApprovalStore.shared.revoke(id: ext.manifest.id)
+                        Task { await ext.deactivate() }
+                        done()
+                    }
+                }
+                Spacer()
+                Button("Done", action: done).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
     }
 }
 
