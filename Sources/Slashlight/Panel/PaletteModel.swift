@@ -1,11 +1,9 @@
 import AppKit
 import SlashlightKit
 
-/// State of the panel: the screen stack, the query, results, selection and keyboard handling.
 @MainActor
 final class PaletteModel: ObservableObject {
     struct Screen {
-        /// `nil` = the root screen (default search, `/` commands, prefixes).
         var view: ListView?
         var extensionID: String?
         var text = ""
@@ -42,10 +40,8 @@ final class PaletteModel: ObservableObject {
     @Published var selection = 0
     @Published private(set) var filterIndex = 0
     @Published private(set) var isLoading = false
-    /// Filters for the root screen, derived from result sections ("All", "Applications", "Files"…).
     @Published private(set) var rootFilters: [String] = []
 
-    /// Set when the panel was opened by a hold-to-switch hotkey (⌥⇥): releasing it runs the selection.
     var holdModifier: Shortcut.Modifiers?
 
     private(set) var rows: [Row] = []
@@ -71,19 +67,18 @@ final class PaletteModel: ObservableObject {
 
     var placeholder: String { currentView?.placeholder ?? "Search apps and files, / for commands, > for terminal" }
 
-    // MARK: Navigation
-
     func reset() {
         cancelTasks()
         stack = [Screen()]
         filterIndex = 0
         holdModifier = nil
+        lastMouse = NSEvent.mouseLocation
         if text.isEmpty { search() } else { text = "" }
     }
 
     func open(_ ext: Extension) {
         guard let view = ext.rootView() else { return }
-        RecentExtensions.record(ext.manifest.id)
+        Recents.record(ext: ext.manifest.id, item: nil, mode: ext.manifest.recents)
         push(view, extensionID: ext.manifest.id)
     }
 
@@ -97,7 +92,6 @@ final class PaletteModel: ObservableObject {
         search(selecting: view.initialSelection)
     }
 
-    /// Shows a terminal tab, replacing the current screen when that is already a terminal.
     func showTerminal(_ session: TerminalSession) {
         TerminalManager.shared.shown(session)
         let isTerminal = EmbeddedScreen.of(currentView).map { e in TerminalManager.shared.sessions.contains { $0.embedded === e } } ?? false
@@ -120,6 +114,10 @@ final class PaletteModel: ObservableObject {
         search(selecting: current.selection)
     }
 
+    func back() {
+        if stack.count > 1 { pop() } else { host.hide() }
+    }
+
     func goHome() {
         stack = [Screen()]
         filterIndex = 0
@@ -133,19 +131,17 @@ final class PaletteModel: ObservableObject {
     }
 
     private func setTextSilently(_ value: String) {
-        // Avoid the didSet search; callers run their own.
         suppressSearch = true
         text = value
         suppressSearch = false
     }
-
-    // MARK: Search
 
     func refresh() { search(selecting: selection) }
 
     func search(selecting keep: Int = 0) {
         cancelTasks()
         generation += 1
+        ranksRoot = false
         let gen = generation
         let text = self.text
 
@@ -166,23 +162,18 @@ final class PaletteModel: ObservableObject {
 
         if text.isEmpty {
             publish(home(), selecting: keep)
+            resolveRecents(gen: gen)
             return
         }
 
         if text.hasPrefix("/") {
             let cmd = String(text.dropFirst())
             let providers = host.extensions.filter { $0.triggers.contains(.commands) }
-            let entries: [(String?, Section)] = host.extensions
-                .compactMap { ext -> (Int, Extension)? in
-                    guard ext.rootView() != nil else { return nil }
-                    guard let score = Fuzzy.score(cmd, [commandName(ext) ?? "", ext.manifest.title]) else { return nil }
-                    return (score, ext)
-                }
-                .sorted { $0.0 > $1.0 }
-                .map { (_, ext) in (ext.manifest.id, Section("Extensions", [entryItem(ext)])) }
-            // User commands first, then extension entry points, then the other providers.
-            let first = providers.prefix { $0.manifest.id == "commands" }
-            stream(providers: Array(first), query: Query(text: cmd, mode: .command), fixedAfter: entries,
+            if cmd.trimmingCharacters(in: .whitespaces).isEmpty {
+                listCommands(providers, gen: gen, keep: keep)
+                return
+            }
+            stream(providers: providers.filter { $0.manifest.id == "commands" }, query: Query(text: cmd, mode: .command),
                    more: providers.filter { $0.manifest.id != "commands" }, gen: gen, keep: keep)
             return
         }
@@ -195,13 +186,12 @@ final class PaletteModel: ObservableObject {
             }
         }
 
-        // Plain typing: quick answers and apps first, then extensions and commands whose name matches
-        // ("switch window", "left half"), then files and the web fallback.
         let late: Set<String> = ["files", "web-search"]
         let defaults = host.extensions.filter { $0.triggers.contains(.defaultSearch) }
         let query = Query(text: text, mode: .default)
         let commandQuery = Query(text: text, mode: .command)
         let commandProviders = host.extensions.filter { $0.triggers.contains(.commands) && !$0.triggers.contains(.defaultSearch) }
+        ranksRoot = true
         let entries: [(String?, Section)] = host.extensions
             .compactMap { ext -> (Int, Extension)? in
                 guard ext.rootView() != nil,
@@ -210,6 +200,7 @@ final class PaletteModel: ObservableObject {
             }
             .sorted { $0.0 > $1.0 }
             .map { (_, ext) in (ext.manifest.id, Section("Extensions", [entryItem(ext)])) }
+            + Self.slashlightResults(text)
         stream(defaults.filter { !late.contains($0.manifest.id) }.map { Job(ext: $0, query: query) },
                fixed: entries,
                after: (text.count >= 2 ? commandProviders.map { Job(ext: $0, query: commandQuery, nameMatchesOnly: 3) } : [])
@@ -217,13 +208,46 @@ final class PaletteModel: ObservableObject {
                gen: gen, keep: keep)
     }
 
-    /// A name counts as matching typed text in the root search only when it contains it, not by subsequence.
+    static func slashlightResults(_ text: String) -> [(String?, Section)] {
+        guard text.trimmingCharacters(in: .whitespaces).count >= 3,
+              let score = Fuzzy.score(text, ["\(BuildInfo.name) Settings", "Slashlight Settings", "Settings", "Preferences"]), score >= Self.nameMatch
+        else { return [] }
+        return [(nil, Section("Slashlight", [
+            Item(id: "slashlight-settings", title: "\(BuildInfo.name) Settings", icon: .symbol("gearshape"),
+                 primary: Action("Open Settings") { SettingsWindowController.shared.show(); return .close }),
+        ]))]
+    }
+
+    private func listCommands(_ providers: [Extension], gen: Int, keep: Int) {
+        isLoading = true
+        tasks.append(Task {
+            var all: [(ext: String, item: Item)] = []
+            for ext in providers {
+                let sections = (try? await ext.search(Query(text: "", mode: .command))) ?? []
+                guard gen == self.generation, !Task.isCancelled else { return }
+                all += sections.flatMap(\.items).map { (ext.manifest.id, $0) }
+            }
+            let recents = Recents.list
+            let ordered = all.enumerated().sorted { a, b in
+                let da = recents.lastUsed(ext: a.element.ext, item: a.element.item.id)
+                let db = recents.lastUsed(ext: b.element.ext, item: b.element.item.id)
+                switch (da, db) {
+                case let (x?, y?) where x != y: return x > y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.offset < b.offset
+                }
+            }
+            self.isLoading = false
+            self.publish(ordered.map { ($0.element.ext, Section("Commands", [$0.element.item])) }, selecting: keep)
+        })
+    }
+
     private static let nameMatch = 400
 
     private struct Job {
         let ext: Extension
         let query: Query
-        /// When set, keep only items whose title contains the query, at most this many.
         var nameMatchesOnly: Int?
     }
 
@@ -233,7 +257,6 @@ final class PaletteModel: ObservableObject {
                after: more.map { Job(ext: $0, query: query) }, gen: gen, keep: keep)
     }
 
-    /// Runs jobs concurrently; results appear as each finishes, in job order with `fixed` in between.
     private func stream(_ before: [Job], fixed: [(String?, Section)], after: [Job], gen: Int, keep: Int) {
         let all = before + after
         var parts = [[(String?, Section)]?](repeating: nil, count: all.count)
@@ -264,12 +287,23 @@ final class PaletteModel: ObservableObject {
         }
     }
 
+    private var ranksRoot = false
+
     private func publish(_ parts: [(String?, Section)], selecting keep: Int) {
+        var parts = parts
+        if ranksRoot && currentView == nil && !text.isEmpty {
+            let query = text
+            parts = RootRanking.rank(parts, query: query, topHit: activeFilter == nil) {
+                SearchMemory.shared.boost(query: query, key: $0)
+            }
+        }
         unfiltered = parts
         if currentView == nil && text.isEmpty { rootFilters = []; filterIndex = 0 }
         if currentView == nil && !text.isEmpty {
             var titles: [String] = []
-            for (_, s) in parts where !s.items.isEmpty && !titles.contains(s.title) { titles.append(s.title) }
+            for (_, s) in parts where !s.items.isEmpty && !titles.contains(s.title) && s.title != RootRanking.topHit {
+                titles.append(s.title)
+            }
             let newFilters = titles.count > 1 ? ["All"] + titles : []
             if newFilters != rootFilters {
                 let active = activeFilter
@@ -312,8 +346,6 @@ final class PaletteModel: ObservableObject {
         isLoading = false
     }
 
-    // MARK: Root content
-
     private func commandName(_ ext: Extension) -> String? {
         for case .command(let name) in ext.triggers { return name }
         return nil
@@ -321,21 +353,34 @@ final class PaletteModel: ObservableObject {
 
     private func entryItem(_ ext: Extension, idPrefix: String = "") -> Item {
         let m = ext.manifest
-        return Item(id: "\(idPrefix)open-\(m.id)", title: m.title, subtitle: m.subtitle, icon: m.icon,
-                    accessories: commandName(ext).map { [.text("/\($0)")] } ?? [],
+        return Item(id: "\(idPrefix)open-\(m.id)", title: m.title, icon: m.icon,
                     primary: Action("Open", icon: .symbol("arrow.right")) { [weak ext] in
                         guard let view = ext?.rootView() else { return .stay }
                         return .push(view)
                     })
     }
 
+    private var recentItems: [String: Item] = [:]
+    private static let recentLimit = 5
+
+    private func recentPicks() -> [RecentsList.Pick] {
+        Recents.list.home(limit: Self.recentLimit) { id in
+            guard let ext = self.host.ext(id) else { return nil }
+            if ext.manifest.recents == .wholeExtension && ext.rootView() == nil { return nil }
+            return ext.manifest.recents
+        }
+    }
+
     private func home() -> [(String?, Section)] {
-        // Up to five recently used extensions, then every extension A to Z.
+        var parts: [(String?, Section)] = recentPicks().compactMap { pick in
+            switch pick {
+            case .wholeExtension(let id):
+                return host.ext(id).map { (id, Section("Recent", [entryItem($0, idPrefix: "recent-")])) }
+            case .item(let ext, let id, _):
+                return recentItems["\(ext)|\(id)"].map { (ext, Section("Recent", [$0])) }
+            }
+        }
         let openable = host.extensions.filter { $0.rootView() != nil }
-        let byID = Dictionary(openable.map { ($0.manifest.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let recent = RecentExtensions.ids.compactMap { byID[$0] }.prefix(5)
-        var parts: [(String?, Section)] = recent
-            .map { ($0.manifest.id, Section("Recent", [entryItem($0, idPrefix: "recent-")])) }
         parts += openable
             .sorted { $0.manifest.title.localizedCaseInsensitiveCompare($1.manifest.title) == .orderedAscending }
             .map { ($0.manifest.id, Section("All Extensions", [entryItem($0)])) }
@@ -345,6 +390,23 @@ final class PaletteModel: ObservableObject {
                  primary: Action("Open Settings") { SettingsWindowController.shared.show(); return .close }),
         ])))
         return parts
+    }
+
+    private func resolveRecents(gen: Int) {
+        let wanted = recentPicks().compactMap { pick -> (String, String, String)? in
+            if case .item(let ext, let id, let title) = pick { return (ext, id, title) }
+            return nil
+        }
+        guard !wanted.isEmpty else { return }
+        tasks.append(Task {
+            var fresh: [String: Item] = [:]
+            for (ext, id, title) in wanted {
+                if let item = await self.host.ext(ext)?.recentItem(id: id, title: title) { fresh["\(ext)|\(id)"] = item }
+                guard gen == self.generation, !Task.isCancelled else { return }
+            }
+            self.recentItems = fresh
+            self.publish(self.home(), selecting: self.selection)
+        })
     }
 
     private func permissionSections(for ext: Extension) -> [(String?, Section)] {
@@ -357,18 +419,20 @@ final class PaletteModel: ObservableObject {
         }))]
     }
 
-    // MARK: Running actions
-
-    /// How the next action was triggered, for usage insights; anything not set elsewhere is a key press.
     private var pendingInput: UsageEvent.Input?
-    /// The ⌘K screen and the item it belongs to, so its actions are recorded against that item.
     private weak var actionsMenu: ListView?
     private var actionsMenuItem: String?
 
     func run(_ action: Action, from row: Row?) {
         let extensionID = row?.extensionID ?? current.extensionID
-        if let id = extensionID { RecentExtensions.record(id) }
         let fromMenu = actionsMenu != nil && actionsMenu === currentView
+        if let id = extensionID, let ext = host.ext(id) {
+            let item = row.flatMap { $0.item.id.hasSuffix("open-\(id)") || fromMenu ? nil : ($0.item.id, $0.item.title) }
+            Recents.record(ext: id, item: item, mode: ext.manifest.recents)
+        }
+        if currentView == nil, !fromMenu, let row, !text.trimmingCharacters(in: .whitespaces).isEmpty, !text.hasPrefix("/") {
+            SearchMemory.shared.record(query: text, key: RootRanking.key(row.extensionID, row.item))
+        }
         UsageStore.shared.actionRan(extensionID: extensionID, item: fromMenu ? actionsMenuItem : row?.item.title,
                                     action: action.title, rank: fromMenu ? nil : row?.index,
                                     queryLength: text.count, input: fromMenu ? .shortcut : pendingInput ?? .key)
@@ -381,6 +445,8 @@ final class PaletteModel: ObservableObject {
             }
         }
     }
+
+    func apply(_ outcome: Outcome, extensionID: String?) { handle(outcome, extensionID: extensionID) }
 
     private func handle(_ outcome: Outcome, extensionID: String?) {
         switch outcome {
@@ -412,7 +478,7 @@ final class PaletteModel: ObservableObject {
         let view = ListView(title: "Actions", icon: .symbol("command"), placeholder: "Actions for \(item.title)…") { q in
             [Section(item.title, item.actions.enumerated().compactMap { i, a in
                 guard Fuzzy.score(q.text, a.title) != nil else { return nil }
-                let key: Shortcut? = i == 0 ? .primary : i == 1 ? .secondary : a.shortcut
+                let key: Shortcut? = i == 0 ? .primary : i == 1 ? .secondary : self.host.itemActionKey(a, extensionID: row.extensionID)
                 return Item(id: "\(i)-\(a.id)", title: a.title, icon: a.icon ?? .symbol(a.isDestructive ? "trash" : "bolt"),
                             accessories: key.map { [.keycap($0)] } ?? [],
                             primary: Action(a.title) {
@@ -427,8 +493,6 @@ final class PaletteModel: ObservableObject {
         push(view, extensionID: row.extensionID)
     }
 
-    // MARK: Input
-
     func move(_ delta: Int) {
         guard !rows.isEmpty else { return }
         selection = (selection + delta + rows.count) % rows.count
@@ -442,7 +506,6 @@ final class PaletteModel: ObservableObject {
     }
 
     func hover(_ index: Int) {
-        // Ignore hover caused by the list scrolling under a still mouse.
         let loc = NSEvent.mouseLocation
         guard loc != lastMouse else { return }
         lastMouse = loc
@@ -455,7 +518,6 @@ final class PaletteModel: ObservableObject {
         if NSEvent.modifierFlags.contains(.command) { runSecondary() } else { runPrimary(index) }
     }
 
-    /// Returns true when the key was handled and must not reach the text field.
     func handleKey(_ event: NSEvent) -> Bool {
         let mods = Shortcut.Modifiers(event.modifierFlags)
         let key = KeyCodes.key(for: event)
@@ -463,44 +525,40 @@ final class PaletteModel: ObservableObject {
         if let embedded { return embedded.handleKey(event, self) || editingShortcut(key, mods) }
         if editingShortcut(key, mods) { return true }
 
+        let pressed = Shortcut(key, mods)
+        if text.hasPrefix(">"), pressed == TerminalExtension.key("new-tab") {
+            showTerminal(TerminalManager.shared.start(command: nil))
+            return true
+        }
+        if let hotkey = host.panelHotkey(pressed, extensionID: current.extensionID) {
+            hotkey.run(pressed)
+            return true
+        }
+
         switch (key, mods) {
-        case ("escape", _):
-            host.hide()
-        case ("up", _), ("p", [.control]):
-            move(isGrid && key == "up" ? -gridColumns : -1)
-        case ("down", _), ("n", [.control]):
-            move(isGrid && key == "down" ? gridColumns : 1)
+        case ("up", _):
+            move(isGrid ? -gridColumns : -1)
+        case ("down", _):
+            move(isGrid ? gridColumns : 1)
         case ("left", []) where isGrid:
             move(-1)
         case ("right", []) where isGrid:
             move(1)
         case ("return", []), ("enter", []):
             runPrimary()
-        case ("return", [.command]), ("enter", [.command]):
-            runSecondary()
         case ("tab", []):
             if holdModifier != nil || filters.isEmpty { move(1) } else { cycleFilter(1) }
         case ("tab", [.shift]):
             if holdModifier != nil || filters.isEmpty { move(-1) } else { cycleFilter(-1) }
-        case ("delete", []) where text.isEmpty && stack.count > 1:
-            pop()
-        case ("k", [.command]):
-            showActions()
-        case ("e", [.command]):
-            goHome()
-        case (",", [.command]):
-            openSettings()
-        case ("tab", [.control]):
-            if let s = TerminalManager.shared.lastShown ?? TerminalManager.shared.sessions.last { showTerminal(s) }
-        case ("t", [.command]) where current.extensionID == "terminal" || text.hasPrefix(">"):
-            showTerminal(TerminalManager.shared.start(command: nil))
         case (let k, [.command]) where Int(k).map({ (1...9).contains($0) }) == true:
             pendingInput = .number
             runPrimary(Int(k)! - 1)
         default:
             if plain { return false }
             guard let row = selectedRow,
-                  let action = row.item.actions.first(where: { $0.shortcut == Shortcut(key, mods) }) else { return false }
+                  let action = row.item.actions.first(where: {
+                      host.itemActionKey($0, extensionID: row.extensionID) == Shortcut(key, mods)
+                  }) else { return false }
             pendingInput = .shortcut
             run(action, from: row)
         }
@@ -516,9 +574,6 @@ final class PaletteModel: ObservableObject {
         }
     }
 
-    // MARK: Footer
-
-    /// The app has no Edit menu (it lives in the menu bar only), so standard editing keys are sent by hand.
     private func editingShortcut(_ key: String, _ mods: Shortcut.Modifiers) -> Bool {
         let selectors: [String: Selector] = [
             "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)),
@@ -528,6 +583,8 @@ final class PaletteModel: ObservableObject {
         if mods == [.command, .shift], key == "z" { return NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
         return false
     }
+
+    var backKey: String { host.hotkeyBindings.first { $0.id == "slashlight/back" }?.shortcut?.display ?? "esc" }
 
     var hints: [Hint] {
         if let embedded { return embedded.hints() }
@@ -539,7 +596,7 @@ final class PaletteModel: ObservableObject {
         }
         out.append(Hint(keys: isGrid ? "←→" : "↑↓", label: "Navigate"))
         if let f = activeFilter ?? filters.first { out.append(Hint(keys: "tab", label: f)) }
-        if stack.count > 1 { out.append(Hint(keys: "⌫", label: "Back")) }
+        if stack.count > 1 { out.append(Hint(keys: backKey, label: "Back")) }
         return Array(out.prefix(6))
     }
 }

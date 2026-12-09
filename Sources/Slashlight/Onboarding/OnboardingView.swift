@@ -2,7 +2,6 @@ import AppKit
 import SlashlightKit
 import SwiftUI
 
-/// The icon's indigo-to-black palette (scripts/icon/icon.swift), plus surfaces that read on both backgrounds.
 enum Brand {
     static let indigo = Color(red: 0.20, green: 0.17, blue: 0.42)
     static let ink = Color(red: 0.05, green: 0.05, blue: 0.10)
@@ -21,7 +20,6 @@ enum Brand {
 private struct StillKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// True while rendering a snapshot: every animation shows its resting frame.
     var onboardingStill: Bool {
         get { self[StillKey.self] }
         set { self[StillKey.self] = newValue }
@@ -121,9 +119,6 @@ private struct StepSlide: ViewModifier {
     }
 }
 
-// MARK: Background
-
-/// Slow-drifting light blobs and faint particles over the brand gradient. Frozen under Reduce Motion.
 struct OnboardingBackground: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -145,7 +140,6 @@ struct OnboardingBackground: View {
                         : [Color(red: 0.97, green: 0.96, blue: 1), Color(red: 0.93, green: 0.92, blue: 0.99)]
         gc.fill(Path(rect), with: .linearGradient(Gradient(colors: base), startPoint: .zero, endPoint: CGPoint(x: size.width * 0.3, y: size.height)))
 
-        // (phase, speed, radius, color) for each blob; they wander on slow Lissajous paths.
         let blobs: [(Double, Double, CGFloat, Color)] = [
             (0, 0.050, 0.55, Brand.glow.opacity(dark ? 0.30 : 0.32)),
             (2.1, 0.037, 0.45, Color(red: 0.45, green: 0.32, blue: 0.95).opacity(dark ? 0.32 : 0.20)),
@@ -159,7 +153,6 @@ struct OnboardingBackground: View {
                     with: .radialGradient(Gradient(colors: [color, color.opacity(0)]), center: c, startRadius: 0, endRadius: radius))
         }
 
-        // Particles rise slowly and twinkle; positions come from a fixed hash so they are stable between frames.
         for i in 0..<46 {
             let h1 = hash(i, 1), h2 = hash(i, 2), h3 = hash(i, 3)
             let y = (h2 * size.height - t * (6 + h3 * 10)).truncatingRemainder(dividingBy: size.height)
@@ -177,8 +170,6 @@ struct OnboardingBackground: View {
         return x - x.rounded(.down)
     }
 }
-
-// MARK: Shared pieces
 
 struct StepHeader: View {
     let title: String
@@ -199,7 +190,6 @@ struct StepHeader: View {
     }
 }
 
-/// Fades and lifts a view in after `delay` when its step appears.
 private struct Appear: ViewModifier {
     let delay: Double
     @State private var shown = false
@@ -219,20 +209,17 @@ private struct Appear: ViewModifier {
 extension View {
     func appear(_ delay: Double) -> some View { modifier(Appear(delay: delay)) }
 
-    /// A translucent rounded card.
     func card(radius: CGFloat = 16) -> some View {
         background(Brand.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Brand.cardStroke, lineWidth: 1))
     }
 
-    /// The same surface as a capsule, for chips.
     func capsuleCard() -> some View {
         background(Brand.card, in: Capsule())
             .overlay(Capsule().strokeBorder(Brand.cardStroke, lineWidth: 1))
     }
 }
 
-/// The app icon drawn natively so it can animate: the slash strokes in and its glow breathes.
 struct AppIconMark: View {
     var size: CGFloat
     var slash: CGFloat = 1
@@ -264,7 +251,6 @@ private struct SlashShape: Shape {
     }
 }
 
-/// A chunky keyboard key. `pressed` sinks it.
 struct BigKey: View {
     let label: String
     var height: CGFloat = 44
@@ -285,7 +271,6 @@ struct BigKey: View {
 }
 
 enum HotkeyLabels {
-    /// "opt+space" → ["⌥", "Space"]
     static func keys(_ value: String) -> [String] {
         guard let s = Shortcut(string: value) else { return [value] }
         var keys: [String] = []
@@ -346,7 +331,6 @@ struct GhostButtonStyle: ButtonStyle {
     }
 }
 
-/// Smaller bordered capsule for in-step actions ("Grant Access", "Open Keyboard Shortcuts").
 struct SoftButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

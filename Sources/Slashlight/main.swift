@@ -2,23 +2,42 @@ import AppKit
 import SlashlightKit
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
 
+    private func showBadge() {
+        for delay in [0, 0.5, 2.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.dockTile.badgeLabel = BuildInfo.badge }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-        setUpStatusItem()
-        Updater.shared.start(with: Host.shared.settings)
+        if DevSuite.isActive {
+            NSApp.setActivationPolicy(.accessory)
+        } else if BuildInfo.isPreview {
+            NSApp.setActivationPolicy(.regular)
+            setUpMainMenu()
+            showBadge()
+        } else {
+            NSApp.setActivationPolicy(.accessory)
+        }
+        if !DevSuite.isActive {
+            setUpStatusItem()
+            Updater.shared.start(with: Host.shared.settings)
+        }
         Task {
             await Host.shared.start()
-            _ = Host.shared.panel // build the panel up-front so the first open is instant
+            _ = Host.shared.panel
             if CommandLine.arguments.contains("--list-windows") {
                 for w in await WindowSwitcherExtension.scanAllSpaces() {
                     print(w.onCurrentSpace ? "here " : "other", w.minimized ? "min" : "   ", w.appName, "—", w.title)
                 }
                 exit(0)
             }
-            if let path = argument("--snapshot") { await snapshot(to: path); return }
+            if argument("--snapshot") != nil || CommandLine.arguments.contains("--dump") {
+                await snapshot(to: argument("--snapshot"))
+                return
+            }
             if CommandLine.arguments.contains("--settings") {
                 SettingsWindowController.shared.show(tab: argument("--tab").flatMap(SettingsTab.init(rawValue:)))
                 if let path = argument("--snapshot-settings") {
@@ -29,8 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return
             }
-            // Debug aid: `--onboarding [--step 1…6] [--snapshot-onboarding out.png] [--dark]` opens the welcome tour at a
-            // step; with a path it renders that step with animations at rest and quits.
             if CommandLine.arguments.contains("--onboarding") {
                 let step = argument("--step").flatMap(Int.init).flatMap { OnboardingStep(rawValue: $0 - 1) } ?? .welcome
                 let path = argument("--snapshot-onboarding")
@@ -46,7 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 OnboardingWindowController.shared.show(step: step)
                 return
             }
-            if !Host.shared.settings.onboardingCompleted {
+            if !DevSuite.isActive { Install.noteLaunch() }
+            if !Host.shared.settings.onboardingCompleted && !DevSuite.isActive {
                 OnboardingWindowController.shared.show()
                 return
             }
@@ -60,13 +78,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return args[i + 1]
     }
 
-    /// Debug aid: `Slashlight --snapshot out.png [--query text] [--open ext-id] [--enter] [--dark]` renders the panel and quits.
-    private func snapshot(to path: String) async {
+    private func snapshot(to path: String?) async {
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let host = Host.shared
         host.show(extensionID: argument("--open"))
         if let q = argument("--query") { host.model.text = q }
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let delay = argument("--delay").flatMap(Double.init) ?? 1.5
+        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        if let f = argument("--filter") {
+            for _ in host.model.filters where host.model.activeFilter != f { host.model.cycleFilter(1) }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
         if CommandLine.arguments.contains("--enter") {
             host.model.runPrimary()
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -76,28 +98,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for line in session.view.visibleRowsText(0..<30) where !line.trimmingCharacters(in: .whitespaces).isEmpty { print("│ " + line) }
             print("state:", session.activity)
         }
-        guard let view = host.panel.panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        if CommandLine.arguments.contains("--dump") {
+            for section in host.model.sections {
+                print("## \(section.title)")
+                for row in section.rows {
+                    let mark = row.index == host.model.selection ? ">" : " "
+                    print("\(mark) \(row.item.title)  [\(row.extensionID ?? "-")]")
+                }
+            }
+            print("footer: " + host.model.hints.map { "\($0.keys) \($0.label)" }.joined(separator: " · "))
+            fflush(stdout)
+        }
+        if let path {
+            guard let view = host.panel.panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
         exit(0)
     }
 
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "Slashlight")
+        item.autosaveName = "Slashlight"
+        item.button?.image = Self.menuBarIcon()
+        item.button?.toolTip = "\(BuildInfo.name) is running"
         let menu = NSMenu()
-        menu.addItem(withTitle: "Open Slashlight", action: #selector(open), keyEquivalent: "").target = self
+        let header = NSMenuItem(title: "\(BuildInfo.name) is running", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        let version = NSMenuItem(title: "Version \(BuildInfo.fullVersion)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+        menu.addItem(.separator())
+        let open = menu.addItem(withTitle: "Open \(BuildInfo.name)", action: #selector(open), keyEquivalent: "")
+        open.target = self
+        open.tag = Self.openItemTag
+        menu.delegate = self
         menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Open Config Folder", action: #selector(config), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Show Welcome Tour", action: #selector(tour), keyEquivalent: "").target = self
+        if BuildInfo.isPreview {
+            menu.addItem(withTitle: "Show Welcome Tour", action: #selector(tour), keyEquivalent: "").target = self
+        }
         if Updater.shared.isAvailable {
             menu.addItem(withTitle: "Check for Updates…", action: #selector(Updater.checkForUpdates), keyEquivalent: "").target = Updater.shared
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Slashlight", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Send Feedback…", action: #selector(feedback), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Report a Bug…", action: #selector(reportBug), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        if BuildInfo.isPreview {
+            menu.addItem(withTitle: "Uninstall \(BuildInfo.name)…", action: #selector(uninstall), keyEquivalent: "").target = self
+        }
+        menu.addItem(withTitle: "Quit \(BuildInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
     }
+
+    private static let openItemTag = 1
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let item = menu.item(withTag: Self.openItemTag) else { return }
+        let key = Shortcut(string: Host.shared.settings.hotkey).map { "  (\($0.display))" } ?? ""
+        item.title = "Open \(BuildInfo.name)\(key)"
+    }
+
+    static func menuBarIcon() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            let box = rect.insetBy(dx: 2, dy: 2)
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: box, xRadius: 3.6, yRadius: 3.6).fill()
+            let slash = NSBezierPath()
+            slash.move(to: NSPoint(x: box.minX + box.width * 0.62, y: box.minY + box.height * 0.80))
+            slash.line(to: NSPoint(x: box.minX + box.width * 0.38, y: box.minY + box.height * 0.20))
+            slash.lineWidth = box.width * 0.15
+            slash.lineCapStyle = .round
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            slash.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = BuildInfo.name
+        return image
+    }
+
+    private func setUpMainMenu() {
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Open \(BuildInfo.name)", action: #selector(open), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Show Welcome Tour", action: #selector(tour), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Uninstall \(BuildInfo.name)…", action: #selector(uninstall), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Quit \(BuildInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let root = NSMenuItem()
+        root.submenu = appMenu
+        let main = NSMenu()
+        main.addItem(root)
+        NSApp.mainMenu = main
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { Host.shared.show() }
+        return true
+    }
+
+    @objc private func uninstall() { Install.confirmUninstall() }
+
+    @objc private func feedback() { NSWorkspace.shared.open(ProjectLinks.feedback) }
+
+    @objc private func reportBug() { NSWorkspace.shared.open(ProjectLinks.issues) }
 
     @objc private func open() { Host.shared.show() }
 

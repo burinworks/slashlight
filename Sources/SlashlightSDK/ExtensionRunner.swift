@@ -21,7 +21,7 @@ public enum ExtensionRunner {
                 }
                 Task { @MainActor in await host.handle(request) }
             }
-            exit(0) // stdin closed: the host is gone.
+            exit(0)
         }
         MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.prohibited) }
         RunLoop.main.run()
@@ -95,6 +95,18 @@ final class StdioHost: ExtensionContext {
             } catch {
                 send(Wire.Message(type: "error", id: req.id, message: "\(error)"))
             }
+        case "hotkey":
+            guard let action = ext.hotkeys.first(where: { $0.id == req.actionId }) else {
+                send(Wire.Message(type: "error", id: req.id, message: "unknown hotkey \(req.actionId ?? "")"))
+                return
+            }
+            let pressed = req.query.flatMap(Shortcut.init(string:)) ?? action.defaultShortcut ?? Shortcut("return")
+            do {
+                let outcome = try await action.run(pressed)
+                send(Wire.Message(type: "outcome", id: req.id, outcome: encode(outcome)))
+            } catch {
+                send(Wire.Message(type: "error", id: req.id, message: "\(error)"))
+            }
         case "dispose":
             if let viewID = req.view { forget(viewID) }
         case "shutdown":
@@ -125,8 +137,6 @@ final class StdioHost: ExtensionContext {
         case .push(let view): return .init(type: "push", view: register(view))
         }
     }
-
-    // MARK: Pushed screens
 
     private func register(_ view: ListView) -> Wire.WView {
         let id = "v\(nextViewID)"
@@ -161,7 +171,6 @@ final class StdioHost: ExtensionContext {
                           detail: view.detail?.text, running: view.detail?.isRunning)
     }
 
-    /// Marks the screen as recently used.
     private func touch(_ id: String) -> PushedView? {
         guard let pushed = views[id] else { return nil }
         viewOrder.removeAll { $0 == id }
@@ -184,8 +193,6 @@ final class StdioHost: ExtensionContext {
         FileHandle.standardOutput.write(data)
     }
 
-    // MARK: ExtensionContext
-
     func storage(_ kind: StorageKind) -> KeyValueStorage {
         switch kind {
         case .ephemeral: return memory
@@ -198,10 +205,8 @@ final class StdioHost: ExtensionContext {
     var supportDirectory: URL { support }
     var frontmostApplication: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
 
-    func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
+    /// The host writes the pasteboard: extensions are not allowed to open it themselves.
+    func copy(_ text: String) { send(Wire.Message(type: "copy", text: text)) }
 
     func showHUD(_ message: String) { send(Wire.Message(type: "hud", message: message)) }
     func refresh() { send(Wire.Message(type: "refresh")) }
@@ -209,7 +214,6 @@ final class StdioHost: ExtensionContext {
     func close() { send(Wire.Message(type: "outcome", outcome: .init(type: "close"))) }
 }
 
-/// A `ListView` the extension pushed, with the items its last searches returned (for `run`).
 @MainActor
 final class PushedView {
     let view: ListView

@@ -1,25 +1,18 @@
 #!/usr/bin/env bash
-# One-time GitHub setup for the test → beta → main release channels. Run by a repository admin; safe to re-run.
-#   - rulesets: main (narrowed from every branch to main only, merge commits allowed, CI required),
-#     test (squash/rebase, linear) and beta (merge commits only), all with signed commits and PRs
-#   - environments: "beta", and "stable" with you as required reviewer, so stable releases wait for approval
-#   - lets GitHub Actions open pull requests (the Promote workflow)
-#   - gh-pages branch with an empty appcast, served by GitHub Pages
-# Usage: scripts/setup-release-channels.sh [owner/repo]
 set -euo pipefail
 R="${1:-burinworks/slashlight}"
 ME="$(gh api user --jq .id)"
 CHECK='{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"do_not_enforce_on_create":true,"required_status_checks":[{"context":"Build & test","integration_id":15368}]}}'
 BYPASS='[{"actor_id":null,"actor_type":"OrganizationAdmin","bypass_mode":"always"}]'
 
-ruleset() { # name, JSON body
+ruleset() {
   local id
   id="$(gh api "repos/$R/rulesets" --jq ".[] | select(.name == \"$1\") | .id")"
   if [[ -n "$id" ]]; then gh api -X PUT "repos/$R/rulesets/$id" --input - --jq '"updated " + .name'
   else gh api "repos/$R/rulesets" --input - --jq '"created " + .name'; fi
 }
 
-channel() { # name, branch, linear history (true/false), allowed merge methods (JSON)
+channel() {
   jq -n --arg name "$1" --arg ref "refs/heads/$2" --argjson linear "$3" --argjson methods "$4" \
     --argjson check "$CHECK" --argjson bypass "$BYPASS" '{
       name: $name, target: "branch", enforcement: "active", bypass_actors: $bypass,
@@ -32,8 +25,6 @@ channel() { # name, branch, linear history (true/false), allowed merge methods (
     }' | ruleset "$1"
 }
 
-# main keeps its review rules. It loses linear history because promotions arrive as merge commits from beta,
-# and it no longer applies to every branch (that blocked bot pushes to gh-pages and Dependabot rebases).
 MAIN_ID="$(gh api "repos/$R/rulesets" --jq '.[] | select(.name == "Main Rule") | .id')"
 if [[ -n "$MAIN_ID" ]]; then
   gh api "repos/$R/rulesets/$MAIN_ID" | jq --argjson check "$CHECK" '{
@@ -57,13 +48,12 @@ gh api -X PUT "repos/$R/environments/stable" --input - --jq '"environment " + .n
 if gh api -X PUT "repos/$R/actions/permissions/workflow" -f default_workflow_permissions=read \
      -F can_approve_pull_request_reviews=true >/dev/null 2>&1; then
   echo "GitHub Actions may open pull requests"
-else # an organization setting overrides the repository one
+else
   echo "Skipped: the organization blocks Actions from opening pull requests. Allow it with:"
   echo "  gh api -X PUT orgs/$(cut -d/ -f1 <<<"$R")/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true"
   echo "then re-run this script."
 fi
 
-# gh-pages: an orphan branch holding appcast.xml, updated by the release workflow through the contents API.
 if ! gh api "repos/$R/git/ref/heads/gh-pages" >/dev/null 2>&1; then
   INDEX="$(gh api "repos/$R/git/blobs" -f encoding=utf-8 \
     -f content='<meta http-equiv="refresh" content="0; url=https://github.com/burinworks/slashlight">' --jq .sha)"
@@ -87,7 +77,6 @@ if ! gh api "repos/$R/git/ref/heads/gh-pages" >/dev/null 2>&1; then
   gh api "repos/$R/git/refs" -f ref=refs/heads/gh-pages -f "sha=$COMMIT" --jq '"created " + .ref'
 fi
 if ! gh api "repos/$R/pages" >/dev/null 2>&1; then
-  # GitHub often turns Pages on by itself once gh-pages exists, so "already enabled" is fine here
   gh api "repos/$R/pages" --input - --jq '"Pages: " + .html_url' <<<'{"source":{"branch":"gh-pages","path":"/"}}' 2>/dev/null ||
     gh api "repos/$R/pages" --jq '"Pages: " + .html_url'
 fi

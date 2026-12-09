@@ -3,8 +3,6 @@ import Charts
 import SwiftUI
 import SlashlightKit
 
-/// Usage Insights: what you use Slashlight for, as a dashboard. The data never leaves this Mac.
-/// Turning the extension off in Settings also stops recording.
 final class InsightsExtension: Extension {
     override var manifest: Manifest {
         Manifest(id: "insights", title: "Usage Insights", subtitle: "What you use most, when, and how fast",
@@ -13,8 +11,12 @@ final class InsightsExtension: Extension {
 
     override var triggers: [Trigger] { [.commands, .command("insights")] }
 
+    override var hotkeys: [HotkeyAction] {
+        [HotkeyAction(id: "clear", title: "Clear usage data (press twice)", scope: .local,
+                      default: Shortcut("delete", [.command, .shift])) { _ in .stay }]
+    }
+
     override func search(_ query: Query) async throws -> [SlashlightKit.Section] {
-        // `/stats` and `/usage` find the dashboard too.
         guard query.mode == .command, ["stats", "usage", "analytics"].contains(where: { $0.hasPrefix(query.text.lowercased()) && query.text.count >= 2 })
         else { return [] }
         return [SlashlightKit.Section("Usage Insights", [
@@ -30,21 +32,26 @@ final class InsightsExtension: Extension {
         let screen = EmbeddedScreen(view: host, height: 460, hints: {
             [PaletteModel.Hint(keys: "tab", label: model.period.rawValue),
              PaletteModel.Hint(keys: "↑↓", label: "Scroll"),
-             PaletteModel.Hint(keys: "⌘⌫", label: "Back"),
-             PaletteModel.Hint(keys: "⌘⇧⌫", label: model.confirmClear ? "Press again to clear" : "Clear data")]
+             PaletteModel.Hint(keys: "esc", label: "Back"),
+             Host.shared.hotkeyBindings.first { $0.id == "insights/clear" }?.shortcut.map {
+                 PaletteModel.Hint(keys: $0.display, label: model.confirmClear ? "Press again to clear" : "Clear data")
+             }].compactMap { $0 }
         }) { event, palette in
             let mods = Shortcut.Modifiers(event.modifierFlags)
-            switch (KeyCodes.key(for: event), mods) {
+            let pressed = Shortcut(KeyCodes.key(for: event), mods)
+            let bound = { (id: String) in Host.shared.hotkeyBindings.first { $0.id == id }?.shortcut == pressed }
+            if bound("insights/clear") { model.clear(); palette.objectWillChange.send(); return true }
+            if bound("slashlight/next") { model.scroll(1); return true }
+            if bound("slashlight/previous") { model.scroll(-1); return true }
+            switch (pressed.key, mods) {
             case ("tab", []): model.cyclePeriod(1)
             case ("tab", [.shift]): model.cyclePeriod(-1)
-            case ("down", _), ("n", [.control]): model.scroll(1)
-            case ("up", _), ("p", [.control]): model.scroll(-1)
-            case ("delete", [.command]), ("[", [.command]): palette.pop()
-            case ("delete", [.command, .shift]): model.clear()
-            case ("escape", _): palette.host.hide()
+            case ("down", _): model.scroll(1)
+            case ("up", _): model.scroll(-1)
+            case ("escape", _), ("[", [.command]): palette.pop()
             default: return false
             }
-            palette.objectWillChange.send() // refresh the footer hints
+            palette.objectWillChange.send()
             return true
         }
         screen.attach(to: list)
@@ -53,7 +60,6 @@ final class InsightsExtension: Extension {
 
     @MainActor
     private static func extensionTitles() -> [String: String] {
-        // Everything you can open, plus the calculator (answers only). Not this extension: its rootView builds the dashboard.
         Dictionary(Host.shared.extensions.filter { $0.manifest.id != "insights" && ($0.rootView() != nil || $0.manifest.id == "calculator") }
             .map { ($0.manifest.id, $0.manifest.title) }, uniquingKeysWith: { a, _ in a })
     }

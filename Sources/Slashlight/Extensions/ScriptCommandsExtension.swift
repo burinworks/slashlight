@@ -1,11 +1,7 @@
 import AppKit
 import SlashlightKit
 
-/// Raycast Script Commands, unchanged: every executable in `~/Library/Application Support/Slashlight/script-commands/`
-/// with `@raycast.*` metadata comments becomes a `/command` named after its file.
-/// Arguments follow the name (`/hello-world Alex`), split on whitespace; the last argument takes the rest of the text.
 final class ScriptCommandsExtension: Extension {
-    /// `@raycast.argument1 { "type": "text", "placeholder": "Name", "optional": true }`
     struct Argument: Decodable {
         var type: String?
         var placeholder: String?
@@ -15,10 +11,8 @@ final class ScriptCommandsExtension: Extension {
 
     struct Script {
         let url: URL
-        /// Slug of the file name, typed after `/`.
         let name: String
         let title: String
-        /// "silent" | "compact" | "fullOutput" | "inline"
         let mode: String
         let packageName: String?
         let description: String?
@@ -26,23 +20,23 @@ final class ScriptCommandsExtension: Extension {
         let arguments: [Argument]
         let needsConfirmation: Bool
         let directory: URL
-        /// Inline mode: how long a result stays fresh (`@raycast.refreshTime`, never under 10 s).
         let refreshTime: TimeInterval
         let isExecutable: Bool
+        let permissions: ExtensionPermissions?
+        let permissionError: String?
+        let declaresPermissions: Bool
+        var hotkey: Shortcut?
     }
 
     private var scripts: [Script] = []
     private var scannedStamp: Date?
-    /// Inline mode: first output line per script, and when it was produced.
     private var inline: [String: (line: String, date: Date)] = [:]
     private var inlineRunning: Set<String> = []
+    private let consent = ScriptConsent()
 
     override var manifest: Manifest {
-        Manifest(id: "script-commands", title: "Script Commands",
-                 subtitle: "Raycast-compatible scripts; the ones from github.com/raycast/script-commands work as-is", icon: .symbol("scroll"))
+        Manifest(id: "script-commands", title: "Script Commands", icon: .symbol("scroll"))
     }
-
-    override var triggers: [Trigger] { [.commands, .command("scripts")] }
 
     private var folder: URL { context.supportDirectory }
 
@@ -51,59 +45,71 @@ final class ScriptCommandsExtension: Extension {
         rescanIfChanged()
     }
 
-    override func rootView() -> ListView? {
-        ListView(title: manifest.title, icon: manifest.icon, placeholder: "Search script commands…") { [unowned self] q in
-            try await self.search(q)
+    override var hotkeys: [HotkeyAction] {
+        rescanIfChanged()
+        return scripts.map { s in
+            HotkeyAction(id: "script:\(s.name)", title: CommandsExtension.hotkeyTitle(s.name, s.title), scope: .global,
+                         default: s.hotkey, icon: s.icon) { [weak self] _ in
+                if s.arguments.contains(where: { $0.optional != true }) {
+                    CommandsExtension.ask(for: s.name)
+                    return .stay
+                }
+                guard let self, let action = self.item(s, arguments: []).primary else { return .stay }
+                return try await action.run()
+            }
         }
     }
 
-    override func search(_ query: Query) async throws -> [Section] {
+    func scored(_ query: String) -> [(score: Int, item: Item)] {
         rescanIfChanged()
-        // "hello-world Alex": the first word picks the script, the rest are its arguments.
-        let text = query.text.trimmingCharacters(in: .whitespaces)
+        let text = query.trimmingCharacters(in: .whitespaces)
         let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
         let rest = parts.count > 1 ? parts[1] : ""
-        let matches = scripts
-            .compactMap { s -> (Int, Script, [String])? in
-                if !rest.isEmpty && !s.arguments.isEmpty {
-                    return Fuzzy.score(parts[0], s.name).map { ($0, s, Self.split(rest, into: s.arguments.count)) }
-                }
-                return Fuzzy.score(text, [s.name, s.title, s.packageName ?? ""]).map { ($0, s, []) }
+        return scripts.compactMap { s in
+            if !rest.isEmpty && !s.arguments.isEmpty {
+                return Fuzzy.score(parts[0], s.name).map { ($0, item(s, arguments: Self.split(rest, into: s.arguments.count))) }
             }
-            .sorted { $0.0 > $1.0 }
-            .map { item($0.1, arguments: $0.2) }
-        var sections = [Section("Script Commands", matches)]
-        if query.mode == .scoped {
-            sections.append(Section("Manage", [
-                Item(id: "folder", title: "Open Script Commands Folder", subtitle: folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
-                     icon: .symbol("folder"),
-                     primary: Action("Open in Finder") { [folder] in NSWorkspace.shared.open(folder); return .close },
-                     secondary: Action("Copy Path") { [weak self, folder] in self?.context.copy(folder.path); return .hud("Copied") }),
-                Item(id: "browse", title: "Browse Raycast Script Commands", subtitle: "github.com/raycast/script-commands — drop scripts into the folder",
-                     icon: .symbol("safari"),
-                     primary: Action("Open in Browser") {
-                         NSWorkspace.shared.open(URL(string: "https://github.com/raycast/script-commands")!)
-                         return .close
-                     }),
-            ]))
+            return Fuzzy.score(text, [s.name, s.title, s.packageName ?? ""]).map { ($0, item(s, arguments: [])) }
         }
-        return sections
+    }
+
+    func item(id: String) -> Item? {
+        rescanIfChanged()
+        return scripts.first { $0.url.path == id }.map { item($0, arguments: []) }
+    }
+
+    var manageItems: [Item] {
+        [
+            Item(id: "folder", title: "Open Script Commands Folder", subtitle: folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
+                 icon: .symbol("folder"),
+                 primary: Action("Open in Finder") { [folder] in NSWorkspace.shared.open(folder); return .close },
+                 secondary: Action("Copy Path") { [weak self, folder] in self?.context.copy(folder.path); return .hud("Copied") }),
+            Item(id: "browse", title: "Browse Raycast Script Commands", subtitle: "github.com/raycast/script-commands: drop scripts into the folder",
+                 icon: .symbol("safari"),
+                 primary: Action("Open in Browser") {
+                     NSWorkspace.shared.open(URL(string: "https://github.com/raycast/script-commands")!)
+                     return .close
+                 }),
+        ]
     }
 
     private func item(_ s: Script, arguments args: [String]) -> Item {
         let missing = s.arguments.enumerated()
             .filter { i, a in a.optional != true && (i >= args.count || args[i].isEmpty) }
             .map { i, a in a.placeholder ?? "argument \(i + 1)" }
-        var subtitle = [s.packageName, s.description].compactMap { $0 }.joined(separator: " · ")
+        var subtitle = [s.title, s.packageName, s.description].compactMap { $0 }.joined(separator: " · ")
         if s.mode == "inline" {
             refreshInlineIfStale(s, missing: missing)
             if let out = inline[s.name] { subtitle = out.line }
         }
-        if !missing.isEmpty { subtitle = "Type /\(s.name) " + missing.map { "‹\($0)›" }.joined(separator: " ") }
+        if !missing.isEmpty { subtitle = "\(s.title) · then type " + missing.map { "‹\($0)›" }.joined(separator: " ") }
         if !s.isExecutable { subtitle = "Not executable: choose Make Executable (chmod +x)" }
+        if let error = s.permissionError { subtitle = "Won't run: \(error)" }
 
         let primary: Action
-        if !s.isExecutable {
+        if s.permissionError != nil {
+            primary = Action("Open Script", icon: .symbol("exclamationmark.triangle")) { NSWorkspace.shared.open(s.url); return .close }
+        } else if !s.isExecutable {
             primary = Action("Make Executable", icon: .symbol("lock.open")) { [weak self] in
                 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: s.url.path)
                 self?.scannedStamp = nil
@@ -117,8 +123,9 @@ final class ScriptCommandsExtension: Extension {
             primary = Action("Run Script", icon: .symbol("play")) { [unowned self] in await self.run(s, args) }
         }
 
-        return Item(id: s.url.path, title: args.isEmpty ? s.title : "\(s.title)  \(args.joined(separator: " "))", subtitle: subtitle,
-                    icon: s.icon, accessories: [.text("/\(s.name)")] + (s.isExecutable ? [] : [.pill("chmod +x", .orange)]),
+        return Item(id: s.url.path, title: (["/\(s.name)"] + args).joined(separator: " "), subtitle: subtitle,
+                    icon: s.icon, accessories: (s.isExecutable ? [] : [.pill("chmod +x", .orange)])
+                        + (CommandsExtension.key("script:\(s.name)").map { [.keycap($0)] } ?? []),
                     primary: primary,
                     secondary: Action("Open Script", icon: .symbol("doc.text")) { NSWorkspace.shared.open(s.url); return .close },
                     more: [
@@ -130,35 +137,47 @@ final class ScriptCommandsExtension: Extension {
                             self?.context.copy(s.url.path)
                             return .hud("Copied")
                         },
+                        CommandsExtension.setHotkey(s.name),
                     ])
     }
 
-    // MARK: Running
-
     private func run(_ s: Script, _ args: [String]) async -> Outcome {
+        guard let headers = s.permissions else { return .hud(s.permissionError ?? "Can't read this script's permissions") }
+        let id = Self.approvalID(for: s.url)
+        let check = consent.check(id: id, title: s.title, url: s.url, headers: headers, declared: s.declaresPermissions)
+        guard let granted = check.granted else {
+            guard let request = check.request else { return .stay }
+            return .push(ConsentScreen.make(request, icon: s.icon, extensionID: nil,
+                                            allow: { [consent] in consent.approve(id: id, url: s.url, permissions: consent.requested(id: id, headers: headers)) },
+                                            deny: {},
+                                            next: { [weak self] in await self?.run(s, args) }))
+        }
+        return await run(s, args, granted: granted)
+    }
+
+    private func run(_ s: Script, _ args: [String], granted: ExtensionPermissions) async -> Outcome {
         let args = Self.encode(args, for: s.arguments)
         switch s.mode {
         case "silent":
             Task { [weak self] in
-                let r = await Self.capture(s, args)
+                let r = await Self.capture(s, args, granted)
                 let line = Self.lastLine(r.output)
                 if !line.isEmpty { self?.context.showHUD(line) } else if r.status != 0 { self?.context.showHUD("\(s.title) failed (\(r.status))") }
             }
             return .close
         case "compact":
-            let r = await Self.capture(s, args)
+            let r = await Self.capture(s, args, granted)
             let line = Self.lastLine(r.output)
             return .hud(line.isEmpty ? (r.status == 0 ? "\(s.title): done" : "\(s.title) failed (\(r.status))") : line)
         case "inline":
-            let r = await Self.capture(s, args)
+            let r = await Self.capture(s, args, granted)
             inline[s.name] = (Self.firstLine(r.output), Date())
             return .stay
         default:
-            return .push(stream(s, args))
+            return .push(stream(s, args, granted: granted))
         }
     }
 
-    /// `@raycast.needsConfirmation true`: ask before running.
     private func confirm(_ s: Script, _ args: [String]) -> ListView {
         ListView(title: "Run “\(s.title)”?", icon: s.icon, placeholder: "Confirm…") { [weak self] q in
             guard let self else { return [] }
@@ -171,14 +190,16 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// fullOutput mode: streams stdout and stderr into the detail area, like the Terminal extension.
-    private func stream(_ s: Script, _ args: [String]) -> ListView {
+    private func stream(_ s: Script, _ args: [String], granted: ExtensionPermissions) -> ListView {
         let detail = DetailModel(text: "", isRunning: true)
-        let process = Self.process(s, args)
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        pipe.fileHandleForReading.readabilityHandler = { handle in
+        let exit = ExitBox()
+        let process: ExtensionProcess
+        do { process = try Self.process(s, args, granted) } catch {
+            detail.text = error.localizedDescription
+            detail.isRunning = false
+            return ListView(title: s.title, icon: s.icon, placeholder: "", detail: detail) { _ in [] }
+        }
+        process.stdout?.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
             let chunk = Self.stripANSI(String(decoding: data, as: UTF8.self))
@@ -189,19 +210,16 @@ final class ScriptCommandsExtension: Extension {
                 }
             }
         }
-        process.terminationHandler = { [weak self] p in
+        process.onExit { [weak self] status in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    pipe.fileHandleForReading.readabilityHandler = nil
+                    process.stdout?.readabilityHandler = nil
                     detail.isRunning = false
-                    if p.terminationStatus != 0 { detail.text += "\n[exit \(p.terminationStatus)]" }
+                    exit.status = status
+                    if status != 0 { detail.text += "\n[exit \(status)]" }
                     self?.context.refresh()
                 }
             }
-        }
-        do { try process.run() } catch {
-            detail.text = error.localizedDescription
-            detail.isRunning = false
         }
 
         return ListView(title: s.title, icon: s.icon, placeholder: "Output actions…", detail: detail) { [weak self] q in
@@ -217,21 +235,37 @@ final class ScriptCommandsExtension: Extension {
                      primary: Action("Copy Output") { self.context.copy(detail.text); return .hud("Output copied") },
                      secondary: Action("Paste Output") { .paste(detail.text) }),
                 Item(id: "again", title: "Run Again", icon: .symbol("arrow.clockwise"),
-                     primary: Action("Run Again") { .push(self.stream(s, args)) }),
+                     primary: Action("Run Again") { .push(self.stream(s, args, granted: granted)) }),
                 Item(id: "open", title: "Open Script", icon: .symbol("doc.text"),
                      primary: Action("Open Script") { NSWorkspace.shared.open(s.url); return .close }),
             ]
+            if let status = exit.status, status != 0, granted.network == .none, let headers = s.permissions,
+               let request = self.consent.networkRequest(id: Self.approvalID(for: s.url), title: s.title, url: s.url, headers: headers) {
+                items.insert(Item(id: "allow-network", title: "Allow Network for This Script", subtitle: "Shows what it will be allowed to do first",
+                                  icon: .symbol("globe"),
+                                  primary: Action("Allow Network") { [consent = self.consent] in
+                                      .push(ConsentScreen.make(request, icon: s.icon, extensionID: nil,
+                                                               allow: { consent.allowNetwork(id: Self.approvalID(for: s.url), url: s.url, headers: headers) },
+                                                               deny: {},
+                                                               next: { [weak self] in await self?.run(s, args) }))
+                                  }), at: 0)
+            }
             return [Section(detail.isRunning ? "Running" : "Finished", items.filter { Fuzzy.score(q.text, $0.title) != nil })]
         }
     }
 
-    /// Inline mode runs in the background at most every `refreshTime` (≥ 10 s) and fills the subtitle.
     private func refreshInlineIfStale(_ s: Script, missing: [String]) {
         guard s.isExecutable, missing.isEmpty, !inlineRunning.contains(s.name) else { return }
         if let last = inline[s.name], Date().timeIntervalSince(last.date) < s.refreshTime { return }
         inlineRunning.insert(s.name)
         Task { [weak self] in
-            let r = await Self.capture(s, [])
+            guard let headers = s.permissions,
+                  let granted = self?.consent.check(id: Self.approvalID(for: s.url), title: s.title, url: s.url, headers: headers,
+                                                    declared: s.declaresPermissions).granted else {
+                self?.inlineRunning.remove(s.name)
+                return
+            }
+            let r = await Self.capture(s, [], granted)
             guard let self else { return }
             self.inlineRunning.remove(s.name)
             self.inline[s.name] = (Self.firstLine(r.output).isEmpty ? (r.status == 0 ? "No output" : "Failed (\(r.status))") : Self.firstLine(r.output), Date())
@@ -239,37 +273,28 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    private static func process(_ s: Script, _ args: [String]) -> Process {
-        let p = Process()
-        p.executableURL = s.url
-        p.arguments = args
-        p.currentDirectoryURL = s.directory
-        p.standardInput = FileHandle.nullDevice
-        // Apps launched from Finder get a minimal PATH; scripts expect Homebrew tools to resolve.
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":/opt/homebrew/bin:/usr/local/bin"
-        p.environment = env
-        return p
+    nonisolated private static func process(_ s: Script, _ args: [String], _ permissions: ExtensionPermissions) throws -> ExtensionProcess {
+        let id = "scripts/\(s.name)"
+        let folders = Sandbox.folders(extensionID: id)
+        let sandbox = Sandbox(permissions: permissions, scriptFolder: s.url.deletingLastPathComponent(), dataFolder: folders.data, tempFolder: folders.temp)
+        return try ExtensionProcess(executable: s.url, arguments: args, directory: s.directory,
+                                    extensionID: id, sandbox: sandbox, pipeStdin: false)
     }
 
-    /// Runs to completion (60 s at most) and returns the combined output.
-    private static func capture(_ s: Script, _ args: [String]) async -> (status: Int32, output: String) {
-        let p = process(s, args)
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        return await withCheckedContinuation { cont in
+    private static func capture(_ s: Script, _ args: [String], _ granted: ExtensionPermissions) async -> (status: Int32, output: String) {
+        await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
-                do { try p.run() } catch {
+                let p: ExtensionProcess
+                do { p = try process(s, args, granted) } catch {
                     cont.resume(returning: (-1, error.localizedDescription))
                     return
                 }
-                let timer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+                let timer = DispatchWorkItem { p.terminate() }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timer)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
+                let data = p.stdout?.readDataToEndOfFile() ?? Data()
+                let status = p.waitUntilExit()
                 timer.cancel()
-                cont.resume(returning: (p.terminationStatus, String(decoding: data, as: UTF8.self)))
+                cont.resume(returning: (status, String(decoding: data, as: UTF8.self)))
             }
         }
     }
@@ -281,12 +306,10 @@ final class ScriptCommandsExtension: Extension {
     static func lastLine(_ output: String) -> String { lines(output).last ?? "" }
     static func firstLine(_ output: String) -> String { lines(output).first ?? "" }
 
-    /// Raycast renders ANSI colours; here they are dropped.
     private static func stripANSI(_ s: String) -> String {
         s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
     }
 
-    /// "a b c d" into 2 arguments → ["a", "b c d"].
     static func split(_ text: String, into count: Int) -> [String] {
         guard count > 0 else { return [] }
         return text.split(maxSplits: count - 1, whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -300,9 +323,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    // MARK: Scanning
-
-    /// The folder's and its subfolders' modification dates change whenever a script is added, removed or renamed.
     private func folderStamp() -> Date? {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey]
@@ -334,6 +354,10 @@ final class ScriptCommandsExtension: Extension {
         return found.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
+    static func approvalID(for url: URL) -> String {
+        "scripts:" + Sandbox.realPath(url.standardizedFileURL.path)
+    }
+
     static func parse(_ url: URL, _ source: String) -> Script? {
         let meta = metadata(source)
         guard let title = meta["title"], !title.isEmpty else { return nil }
@@ -346,15 +370,23 @@ final class ScriptCommandsExtension: Extension {
             let expanded = (path as NSString).expandingTildeInPath
             directory = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : dir.appendingPathComponent(expanded)
         }
+        var permissions: ExtensionPermissions?
+        var permissionError: String?
+        let headers = ExtensionPermissions.scriptHeaders(source)
+        do { permissions = try ExtensionPermissions(scriptHeaders: headers) } catch {
+            permissionError = error.localizedDescription
+        }
         return Script(url: url, name: slug(url.deletingPathExtension().lastPathComponent), title: title,
                       mode: meta["mode"] ?? "fullOutput", packageName: meta["packageName"], description: meta["description"],
                       icon: icon(meta["icon"], relativeTo: dir), arguments: arguments,
                       needsConfirmation: meta["needsConfirmation"] == "true", directory: directory,
                       refreshTime: max(10, meta["refreshTime"].flatMap(duration) ?? 10),
-                      isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
+                      isExecutable: FileManager.default.isExecutableFile(atPath: url.path),
+                      permissions: permissions, permissionError: permissionError,
+                      declaresPermissions: headers.keys.contains { $0 != "hotkey" },
+                      hotkey: headers["hotkey"].flatMap(Shortcut.init(string:)))
     }
 
-    /// `# @raycast.title Hello` / `// @raycast.title Hello` → ["title": "Hello"]
     static func metadata(_ source: String) -> [String: String] {
         var meta: [String: String] = [:]
         for raw in source.split(whereSeparator: \.isNewline).prefix(120) {
@@ -374,7 +406,6 @@ final class ScriptCommandsExtension: Extension {
         return parts.joined(separator: "-")
     }
 
-    /// Emoji, an image path (relative to the script) or a URL (not fetched; falls back to a symbol).
     private static func icon(_ value: String?, relativeTo dir: URL) -> Icon {
         guard let value, !value.isEmpty else { return .symbol("scroll") }
         if value.hasPrefix("http://") || value.hasPrefix("https://") { return .symbol("scroll") }
@@ -386,7 +417,6 @@ final class ScriptCommandsExtension: Extension {
         return .text(value)
     }
 
-    /// "10s", "5m", "1h", "1d" → seconds.
     private static func duration(_ text: String) -> TimeInterval? {
         guard let unit = text.last, let n = Double(text.dropLast()) else { return nil }
         switch unit {
@@ -398,7 +428,6 @@ final class ScriptCommandsExtension: Extension {
         }
     }
 
-    /// A first-run example so the folder explains itself. A hidden marker keeps it from coming back once deleted.
     private func seedExampleIfEmpty() {
         let fm = FileManager.default
         let marker = folder.appendingPathComponent(".seeded")
@@ -427,4 +456,8 @@ final class ScriptCommandsExtension: Extension {
         let url = folder.appendingPathComponent("hello-world.sh")
         fm.createFile(atPath: url.path, contents: Data(example.utf8), attributes: [.posixPermissions: 0o755])
     }
+}
+
+private final class ExitBox {
+    var status: Int32?
 }

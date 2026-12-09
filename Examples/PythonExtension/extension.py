@@ -37,12 +37,12 @@ for line in sys.stdin:
     elif kind == "search":
         reply({"type": "results", "id": rid, "sections": search(request.get("query", "").strip())})
     elif kind == "run":
-        # Item ids are the UUIDs themselves, so there is nothing to look up.
         outcome = "paste" if request["actionId"] == "paste" else "hud"
         value = request["itemId"] if outcome == "paste" else f"Copied {request['itemId'][:8]}…"
         if outcome == "hud":
             subprocess.run(["pbcopy"], input=request["itemId"].encode())
         reply({"type": "outcome", "id": rid, "outcome": {"type": outcome, "value": value}})
+    elif kind == "hotkey" and request.get("actionId") == "paste-new":
+        reply({"type": "outcome", "id": rid, "outcome": {"type": "paste", "value": str(uuid.uuid4())}})
     elif kind == "shutdown":
         break
-    # Unknown types (dispose, future additions) are ignored.

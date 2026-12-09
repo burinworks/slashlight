@@ -1,20 +1,17 @@
 import AppKit
 import SlashlightKit
 
-/// Owns the extensions, the panel and the HUD. Everything UI-facing goes through here.
 @MainActor
 final class Host {
     static let shared = Host()
 
     private(set) var extensions: [Extension] = []
-    /// Every extension, including turned-off ones (for the Settings window).
     private(set) var allExtensions: [Extension] = []
     private(set) var settings = Settings.load()
     lazy var model = PaletteModel(host: self)
     lazy var panel = PanelController(model: model)
     let hud = HUDController()
 
-    /// The app that was in front when the panel opened.
     private(set) var previousApp: NSRunningApplication?
 
     func start() async {
@@ -26,28 +23,70 @@ final class Host {
         for ext in extensions { await ext.deactivate() }
         settings = Settings.load()
         settings.applyAppearance()
-        allExtensions = BuiltIns.all() + ExternalExtension.discover(in: Paths.extensions)
+        let builtIns = BuiltIns.all()
+        allExtensions = builtIns + ExternalExtension.discover(in: Paths.extensions, reservedIDs: Set(builtIns.map(\.manifest.id)))
         extensions = allExtensions.filter { !settings.disabledExtensions.contains($0.manifest.id) }
         for ext in extensions {
             await ext.start(context: HostContext(id: ext.manifest.id, host: self))
         }
     }
 
+    private(set) var hotkeyBindings: [HotkeyBinding] = []
+    private(set) var failedHotkeys: Set<String> = []
+
     func registerHotkeys() {
         settings = Settings.load()
         HotKeyCenter.shared.unregisterAll()
-        if let s = Shortcut(string: settings.hotkey) {
-            HotKeyCenter.shared.register(s) { [weak self] in self?.toggle() }
+        hotkeyBindings = HotkeyMap.bindings(host: self, settings: settings)
+        failedHotkeys = []
+        for b in hotkeyBindings where b.scope == .global && !DevSuite.isActive {
+            guard let s = b.shortcut else { continue }
+            if b.owner == "window-management" && !settings.windowManagementHotkeys { continue }
+            if ReservedKeys.reason(s, scope: .global) != nil { failedHotkeys.insert(b.id); continue }
+            if !HotKeyCenter.shared.register(s, handler: { b.run(s) }) { failedHotkeys.insert(b.id) }
         }
-        for ext in extensions {
-            if ext.manifest.id == "window-management" && !settings.windowManagementHotkeys { continue }
-            for hk in ext.globalHotkeys {
-                HotKeyCenter.shared.register(hk.shortcut) { hk.run() }
+    }
+
+    func panelHotkey(_ pressed: Shortcut, extensionID: String?) -> HotkeyBinding? {
+        hotkeyBindings.first { $0.scope == .system && $0.shortcut == pressed }
+            ?? hotkeyBindings.first { $0.scope == .local && $0.itemActionID == nil && $0.owner == extensionID && $0.shortcut == pressed }
+    }
+
+    func itemActionKey(_ action: Action, extensionID: String?) -> Shortcut? {
+        guard let extensionID, let b = hotkeyBindings.first(where: { $0.owner == extensionID && $0.itemActionID == action.id })
+        else { return action.shortcut }
+        return b.shortcut
+    }
+
+    func localHotkey(_ pressed: Shortcut, extensionID: String) -> HotkeyBinding? {
+        hotkeyBindings.first { $0.scope == .local && $0.itemActionID == nil && $0.owner == extensionID && $0.shortcut == pressed }
+    }
+
+    func runHotkey(_ action: HotkeyAction, pressed: Shortcut, extensionID: String) {
+        Task {
+            do {
+                let outcome = try await action.run(pressed)
+                if action.scope == .local {
+                    model.apply(outcome, extensionID: extensionID)
+                    return
+                }
+                switch outcome {
+                case .close: if isVisible { hide() }
+                case .stay, .pop: break
+                case .push(let view):
+                    show()
+                    model.push(view, extensionID: extensionID)
+                case .hud(let message):
+                    hide()
+                    showHUD(message)
+                case .paste(let text): paste(text)
+                }
+            } catch {
+                showHUD("⚠︎ \(error.localizedDescription)")
             }
         }
     }
 
-    /// Saves settings from the Settings window and applies what changed.
     func update(_ change: (inout Settings) -> Void) {
         var s = Settings.load()
         change(&s)
@@ -55,6 +94,7 @@ final class Host {
         s.save()
         settings = s
         s.applyAppearance()
+        ClipboardExtension.shared?.apply(s)
         Updater.shared.apply(s)
         if extensionsChanged { Task { await reload() } } else { registerHotkeys() }
     }
@@ -64,8 +104,6 @@ final class Host {
         registerHotkeys()
     }
 
-    // MARK: Panel
-
     var isVisible: Bool { panel.isVisible }
 
     func toggle() { isVisible ? hide() : show() }
@@ -74,6 +112,7 @@ final class Host {
         if !isVisible {
             let front = NSWorkspace.shared.frontmostApplication
             if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
+            for ext in extensions { ext.panelWillOpen() }
             model.reset()
             UsageStore.shared.panelOpened(extensionID: extensionID)
         }
@@ -87,12 +126,19 @@ final class Host {
     func hide() {
         panel.hide()
         model.holdModifier = nil
+        for case let ext as ExternalExtension in extensions {
+            Task { await ext.suspendForeground() }
+        }
     }
 
     func showHUD(_ message: String) { hud.show(message) }
 
     func paste(_ text: String) {
         copy(text)
+        pasteClipboard()
+    }
+
+    func pasteClipboard() {
         hide()
         if NSRunningApplication.current.isActive { previousApp?.activate() }
         guard Permissions.isGranted(.accessibility) else {

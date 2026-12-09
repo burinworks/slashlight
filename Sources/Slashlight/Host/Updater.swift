@@ -1,18 +1,13 @@
 import AppKit
 import Sparkle
 
-/// In-app updates through Sparkle. The feed (`SUFeedURL`) and the EdDSA public key (`SUPublicEDKey`) come from
-/// Info.plist, which `scripts/build-app.sh` writes. Builds without a key (local and debug builds) never check.
-///
-/// One appcast serves both channels: stable items have no channel, beta items carry `<sparkle:channel>beta`.
 @MainActor
-final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+final class Updater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     static let shared = Updater()
 
     private var controller: SPUStandardUpdaterController?
     private var beta = false
 
-    /// Whether this build can update itself.
     var isAvailable: Bool { controller != nil }
 
     func start(with settings: Settings) {
@@ -23,14 +18,12 @@ final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         apply(settings)
     }
 
-    /// Mirrors the update toggles from `Settings` into Sparkle.
     func apply(_ settings: Settings) {
         guard let updater = controller?.updater else { return }
         updater.automaticallyChecksForUpdates = true
         updater.automaticallyDownloadsUpdates = settings.autoInstallUpdates
         if settings.betaUpdates != beta {
             beta = settings.betaUpdates
-            // Look again soon so joining the beta offers the latest beta right away.
             updater.resetUpdateCycleAfterShortDelay()
         }
     }
@@ -41,15 +34,14 @@ final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         controller.checkForUpdates(nil)
     }
 
-    // MARK: SPUUpdaterDelegate
-
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         beta ? ["beta"] : []
     }
 
-    // MARK: SPUStandardUserDriverDelegate
+    func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
+        Host.shared.update { $0.updateInstalling = true }
+    }
 
-    // Slashlight is a menu bar agent, so a scheduled update alert would otherwise open behind other windows.
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,

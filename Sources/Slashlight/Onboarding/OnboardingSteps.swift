@@ -2,8 +2,6 @@ import AppKit
 import SlashlightKit
 import SwiftUI
 
-// MARK: 1. Welcome
-
 struct WelcomeStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onboardingStill) private var still
@@ -54,8 +52,6 @@ private struct FeatureChip: View {
             .capsuleCard()
     }
 }
-
-// MARK: 2. Hotkey
 
 struct HotkeyStep: View {
     @ObservedObject var model: OnboardingModel
@@ -145,7 +141,6 @@ private struct CustomHotkeyCard: View {
     }
 }
 
-/// Shared frame for the four hotkey choices: lifts on hover, glows when selected.
 private struct CardBody<Content: View>: View {
     let selected: Bool
     let hover: Bool
@@ -203,8 +198,6 @@ private struct SpotlightCallout: View {
     }
 }
 
-// MARK: 3. Search
-
 struct SearchStep: View {
     var body: some View {
         VStack(spacing: 24) {
@@ -215,7 +208,6 @@ struct SearchStep: View {
     }
 }
 
-/// A miniature panel that types example queries on a loop. Click a chip to jump to one.
 private struct SearchDemo: View {
     struct Scenario {
         let query: String
@@ -225,7 +217,7 @@ private struct SearchDemo: View {
 
     static let scenarios = [
         Scenario(query: "saf", label: "Apps", symbol: "app.dashed"),
-        Scenario(query: "5 km in mi", label: "Calculator", symbol: "function"),
+        Scenario(query: "5 km", label: "Calculator", symbol: "function"),
         Scenario(query: "/", label: "Commands", symbol: "slash.circle"),
         Scenario(query: "> npm run dev", label: "Terminal", symbol: "terminal"),
     ]
@@ -261,7 +253,7 @@ private struct SearchDemo: View {
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 214, maxHeight: 214, alignment: .top) // fixed, or it collapses while empty
+                .frame(maxWidth: .infinity, minHeight: 214, maxHeight: 214, alignment: .top)
                 .clipped()
             }
             .frame(width: 540)
@@ -297,7 +289,6 @@ private struct SearchDemo: View {
         }
         var i = first
         while !Task.isCancelled {
-            // Clear the old answer before switching, so the next one never flashes in early.
             withAnimation(.easeOut(duration: 0.15)) { showResults = false }
             try? await Task.sleep(nanoseconds: 200_000_000)
             index = i
@@ -339,11 +330,11 @@ private struct SearchDemo: View {
             }
         case 2:
             VStack(spacing: 2) {
-                section("Extensions")
-                DemoRow(icon: .symbol("doc.on.clipboard"), title: "Clipboard History", subtitle: "/clipboard", selected: true, accessory: "Open")
-                DemoRow(icon: .symbol("text.quote"), title: "Snippets", subtitle: "/snippets")
-                DemoRow(icon: .symbol("face.smiling"), title: "Emoji & Symbols", subtitle: "/emoji")
-                DemoRow(icon: .symbol("rectangle.split.2x1"), title: "Left Half", subtitle: "/left-half")
+                section("Commands")
+                DemoRow(icon: .symbol("terminal"), title: "/my-ip", subtitle: "Show my public IP", selected: true, accessory: "Run")
+                DemoRow(icon: .symbol("link"), title: "/gh", subtitle: "Search GitHub for what you type next")
+                DemoRow(icon: .symbol("applescript"), title: "/toggle-dark-mode", subtitle: "AppleScript")
+                DemoRow(icon: .symbol("hand.wave"), title: "/hello-world", subtitle: "Raycast script")
             }
         default:
             VStack(alignment: .leading, spacing: 8) {
@@ -431,27 +422,24 @@ private struct Caret: View {
     }
 }
 
-// MARK: 4. Extensions
-
 struct ExtensionsStep: View {
     var body: some View {
         VStack(spacing: 26) {
             StepHeader(title: "Everything is an extension",
                        subtitle: "Built-ins and your own work the same way. Three places to find them:")
             HStack(spacing: 14) {
-                PlaceCard(number: 1, title: "Empty bar", caption: "Recently used extensions first, then all of them A–Z.") {
+                PlaceCard(number: 1, title: "Empty bar", caption: "What you used last, then every extension A–Z.") {
                     MiniBar(text: "") {
+                        MiniRow(symbol: "terminal", title: "/my-ip")
                         MiniRow(symbol: "doc.on.clipboard", title: "Clipboard History")
-                        MiniRow(symbol: "terminal", title: "Terminal")
-                        MiniRow(symbol: "face.smiling", title: "Emoji & Symbols")
+                        MiniRow(symbol: "rectangle.split.2x1", title: "Left Half")
                     }
                 }
                 .appear(0.12)
-                PlaceCard(number: 2, title: "Type /", caption: "Command mode: every extension and your own commands.") {
-                    MiniBar(text: "/") {
-                        MiniRow(symbol: "text.quote", title: "/snippets")
-                        MiniRow(symbol: "macwindow.on.rectangle", title: "/switch")
-                        MiniRow(symbol: "power", title: "/system")
+                PlaceCard(number: 2, title: "Type its name", caption: "A few letters open any extension. Type / for your commands.") {
+                    MiniBar(text: "win") {
+                        MiniRow(symbol: "macwindow.on.rectangle", title: "Switch Window")
+                        MiniRow(symbol: "rectangle.split.2x1", title: "Window Layout")
                     }
                 }
                 .appear(0.2)
@@ -568,8 +556,6 @@ private struct MiniToggleRow: View {
     }
 }
 
-// MARK: 5. Permissions
-
 struct PermissionsStep: View {
     @ObservedObject var model: OnboardingModel
 
@@ -587,9 +573,12 @@ struct PermissionsStep: View {
                                granted: model.permissions[.screenRecording] ?? false)
                     .appear(0.22)
             }
-            Label("Both are optional. Skip this step if you like.", systemImage: "info.circle")
+            Label("Both are optional. \(Permissions.staleHint)", systemImage: "info.circle")
                 .font(.system(size: 12))
                 .foregroundStyle(Brand.secondary)
+                .multilineTextAlignment(.center)
+                .frame(width: 560)
+                .fixedSize(horizontal: false, vertical: true)
                 .appear(0.3)
         }
         .padding(.top, 14)
@@ -634,9 +623,16 @@ private struct PermissionCard: View {
                         .foregroundStyle(.green)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 } else {
-                    Button("Grant Access") { Permissions.request(permission) }
-                        .buttonStyle(SoftButtonStyle())
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Button("Grant Access") { Permissions.request(permission) }
+                            .buttonStyle(SoftButtonStyle())
+                        Button("Reset") { Permissions.reset(permission) }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Brand.secondary)
+                            .help(Permissions.staleHint)
+                    }
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             .frame(width: 112, alignment: .trailing)
@@ -647,8 +643,6 @@ private struct PermissionCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.green.opacity(granted ? 0.45 : 0), lineWidth: 1.5))
     }
 }
-
-// MARK: 6. Done
 
 struct DoneStep: View {
     @ObservedObject var model: OnboardingModel
@@ -694,7 +688,6 @@ struct DoneStep: View {
             guard !reduceMotion, !still else { return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             burst = true
-            // Play the hotkey on the keycaps, then again every few seconds.
             while !Task.isCancelled {
                 for i in keys.indices {
                     withAnimation(.spring(response: 0.2, dampingFraction: 0.55)) { pressed = i }
@@ -724,7 +717,6 @@ private struct Tip: View {
     }
 }
 
-/// A one-off ring of sparks behind the keycaps.
 private struct Burst: View {
     let fired: Bool
 

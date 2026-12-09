@@ -1,53 +1,102 @@
 import AppKit
 import SlashlightKit
 
-/// User-defined `/commands` from `~/Library/Application Support/Slashlight/commands/commands.json`.
-/// A `{query}` placeholder in `run` turns a command into a quicklink: `/gh slashlight` fills it with "slashlight"
-/// (URL-encoded for url and http, shell-quoted for shell, as typed otherwise).
 final class CommandsExtension: Extension {
     struct Command: Codable {
-        /// Typed after `/`, e.g. "turn-light-on".
         var name: String
         var title: String?
         var icon: String?
-        /// "shell" | "url" | "shortcut" | "http" | "applescript"
         var type: String
-        /// Shell command, URL, Shortcuts name, request URL or AppleScript source.
         var run: String
         var method: String?
         var body: String?
         var headers: [String: String]?
+        var hotkey: String?
     }
 
     private var commands: [Command] = []
     private var loadedAt: Date?
+    private let scripts = ScriptCommandsExtension()
 
     override var manifest: Manifest {
-        Manifest(id: "commands", title: "Commands", subtitle: "Your own /commands: scripts, URLs, Shortcuts, HTTP", icon: .symbol("command"))
+        Manifest(id: "commands", title: "Commands", subtitle: "Your /commands: shell, URLs, Shortcuts, HTTP, Raycast scripts",
+                 icon: .symbol("command"), recents: .actions)
     }
 
-    override var triggers: [Trigger] { [.commands, .command("commands")] }
+    override var triggers: [Trigger] { [.commands, .command("scripts")] }
 
     private var file: URL { context.supportDirectory.appendingPathComponent("commands.json") }
 
     override func activate(context: ExtensionContext) async {
         if !FileManager.default.fileExists(atPath: file.path) { writeExamples() }
         load()
+        await scripts.start(context: FolderContext(base: context, folder: "script-commands"))
+    }
+
+    override func deactivate() async { await scripts.deactivate() }
+
+    override var hotkeys: [HotkeyAction] {
+        reloadIfChanged()
+        let own = commands.map { c in
+            HotkeyAction(id: Self.hotkeyID(command: c.name), title: Self.hotkeyTitle(c.name, c.title), scope: .global,
+                         default: c.hotkey.flatMap(Shortcut.init(string:)), icon: .symbol(Self.symbol(c))) { [weak self] _ in
+                if Self.takesArgument(c) {
+                    Self.ask(for: c.name)
+                    return .stay
+                }
+                guard let self, let action = self.item(c, argument: "").primary else { return .stay }
+                return try await action.run()
+            }
+        }
+        let items: [HotkeyAction] = [
+            .itemAction("set-hotkey…", title: "Set Hotkey…", default: Shortcut("h", [.command, .shift])),
+            .itemAction("show-in-finder", title: "Show script in Finder", default: Shortcut("f", [.command, .shift])),
+            .itemAction("copy-path", title: "Copy script path", default: Shortcut("c", [.command, .shift])),
+        ]
+        return items + own + scripts.hotkeys
+    }
+
+    static func hotkeyID(command name: String) -> String { "command:\(name)" }
+    static func hotkeyTitle(_ name: String, _ title: String?) -> String { title.map { "/\(name) · \($0)" } ?? "/\(name)" }
+
+    static func ask(for name: String) {
+        Host.shared.show()
+        Host.shared.model.text = "/\(name) "
+    }
+
+    static func key(_ hotkeyID: String) -> Shortcut? {
+        Host.shared.hotkeyBindings.first { $0.id == "commands/\(hotkeyID)" }?.shortcut
+    }
+
+    static func setHotkey(_ name: String) -> Action {
+        Action("Set Hotkey…", icon: .symbol("keyboard"), shortcut: Shortcut("h", [.command, .shift])) {
+            SettingsWindowController.shared.show(tab: .hotkeys, hotkeyFilter: "/\(name)")
+            return .close
+        }
+    }
+
+    private static func symbol(_ c: Command) -> String {
+        c.icon ?? ["shell": "terminal", "url": "link", "shortcut": "square.stack.3d.up", "http": "network", "applescript": "applescript"][c.type] ?? "bolt"
+    }
+
+    override func recentItem(id: String, title: String) async -> Item? {
+        reloadIfChanged()
+        if let c = commands.first(where: { $0.name == id }) { return item(c, argument: "") }
+        return scripts.item(id: id)
     }
 
     override func search(_ query: Query) async throws -> [Section] {
         reloadIfChanged()
-        // "gh slashlight": the first word picks the command, the rest is its {query} argument.
         let text = query.text.trimmingCharacters(in: .whitespaces)
         let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
         let argument = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
-        let matches = commands
-            .compactMap { c -> (Int, Command, String)? in
-                if !argument.isEmpty && Self.takesArgument(c) { return Fuzzy.score(parts[0], c.name).map { ($0, c, argument) } }
-                return Fuzzy.score(text, c.name).map { ($0, c, "") }
-            }
-            .sorted { $0.0 > $1.0 }
-            .map { item($0.1, argument: $0.2) }
+        let own = commands.compactMap { c -> (score: Int, item: Item)? in
+            if !argument.isEmpty && Self.takesArgument(c) { return Fuzzy.score(parts[0], c.name).map { ($0, item(c, argument: argument)) } }
+            return Fuzzy.score(text, c.name).map { ($0, item(c, argument: "")) }
+        }
+        let matches = (own + scripts.scored(query.text)).enumerated()
+            .sorted { $0.element.score != $1.element.score ? $0.element.score > $1.element.score : $0.offset < $1.offset }
+            .map(\.element.item)
         var sections = [Section("Commands", matches)]
         if query.mode == .scoped || Fuzzy.score(query.text, "edit commands") != nil && !query.isEmpty {
             sections.append(Section("Manage", [
@@ -55,29 +104,30 @@ final class CommandsExtension: Extension {
                      icon: .symbol("pencil"),
                      primary: Action("Open in Editor") { [file] in NSWorkspace.shared.open(file); return .close },
                      secondary: Action("Show in Finder") { [file] in NSWorkspace.shared.activateFileViewerSelecting([file]); return .close }),
-            ]))
+            ] + (query.mode == .scoped ? scripts.manageItems : [])))
         }
         return sections
     }
 
     private func item(_ c: Command, argument: String) -> Item {
-        let symbol = c.icon ?? ["shell": "terminal", "url": "link", "shortcut": "square.stack.3d.up", "http": "network", "applescript": "applescript"][c.type] ?? "bolt"
+        let symbol = Self.symbol(c)
         let takesArgument = Self.takesArgument(c)
         let hint = takesArgument && argument.isEmpty ? "type /\(c.name) and a search term" : nil
         return Item(id: c.name, title: argument.isEmpty ? "/\(c.name)" : "/\(c.name) \(argument)",
                     subtitle: [c.title, hint ?? c.type].compactMap { $0 }.joined(separator: " · "),
                     icon: .symbol(symbol),
-                    accessories: takesArgument ? [.pill("{query}", .gray)] : [],
+                    accessories: (takesArgument ? [.pill("{query}", .gray)] : [])
+                        + (Self.key(Self.hotkeyID(command: c.name)).map { [.keycap($0)] } ?? []),
                     primary: Action("Run Command", icon: .symbol("play")) { try await Self.execute(Self.filling(c, with: argument)) },
                     secondary: Action("Copy Definition", icon: .symbol("doc.on.doc")) { [weak self] in
                         self?.context.copy(c.run)
                         return .hud("Copied")
-                    })
+                    },
+                    more: [Self.setHotkey(c.name)])
     }
 
     static func takesArgument(_ c: Command) -> Bool { c.run.contains("{query}") }
 
-    /// Replaces `{query}` in the command, escaped for its type.
     static func filling(_ c: Command, with argument: String) -> Command {
         guard takesArgument(c) else { return c }
         var allowed = CharacterSet.alphanumerics
@@ -154,6 +204,31 @@ final class CommandsExtension: Extension {
         enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try? enc.encode(examples).write(to: file)
     }
+}
+
+@MainActor
+private final class FolderContext: ExtensionContext {
+    let base: ExtensionContext
+    let folder: String
+
+    init(base: ExtensionContext, folder: String) {
+        self.base = base
+        self.folder = folder
+    }
+
+    var supportDirectory: URL {
+        let url = Paths.support.appendingPathComponent(folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    func storage(_ kind: StorageKind) -> KeyValueStorage { base.storage(kind) }
+    var frontmostApplication: NSRunningApplication? { base.frontmostApplication }
+    func copy(_ text: String) { base.copy(text) }
+    func showHUD(_ message: String) { base.showHUD(message) }
+    func refresh() { base.refresh() }
+    func present(extensionID: String) { base.present(extensionID: extensionID) }
+    func close() { base.close() }
 }
 
 extension Shell {
