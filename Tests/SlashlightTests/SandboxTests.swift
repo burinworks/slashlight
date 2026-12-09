@@ -7,7 +7,7 @@ import Testing
 /// Each test runs a real program under the sandbox the host would build and checks that what a malicious
 /// extension tries first fails, and that what its permissions grant still works.
 @Suite("Extension sandbox", .serialized)
-struct SandboxTests {
+final class SandboxTests {
     /// A folder in the home folder, like ~/Documents, that the extension wasn't given.
     private let homeFolder: URL
     private let secret: URL
@@ -20,6 +20,8 @@ struct SandboxTests {
     }
 
     private func cleanUp() { try? FileManager.default.removeItem(at: homeFolder) }
+
+    deinit { cleanUp() }
 
     private func run(_ permissions: ExtensionPermissions = ExtensionPermissions(), _ path: String, _ args: [String]) throws -> (status: Int32, output: String) {
         let folders = Sandbox.folders(extensionID: "sandbox-test")
