@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "Slashlight", targets: ["Slashlight"]),
         .library(name: "SlashlightKit", targets: ["SlashlightKit"]),
         .library(name: "SlashlightSDK", targets: ["SlashlightSDK"]),
+        .library(name: "SlashlightManifest", targets: ["SlashlightManifest"]),
         .executable(name: "hello-extension", targets: ["HelloExtension"]),
     ],
     dependencies: [
@@ -16,14 +17,17 @@ let package = Package(
     ],
     targets: [
         .target(name: "SlashlightKit"),
+        .target(name: "SlashlightManifest"),
         .target(name: "SlashlightSDK", dependencies: ["SlashlightKit"]),
         .executableTarget(name: "Slashlight", dependencies: [
             "SlashlightKit",
+            "SlashlightManifest",
             .product(name: "SwiftTerm", package: "SwiftTerm"),
             .product(name: "Sparkle", package: "Sparkle"),
         ]),
         .executableTarget(name: "HelloExtension", dependencies: ["SlashlightSDK"], path: "Examples/HelloExtension"),
         .testTarget(name: "SlashlightKitTests", dependencies: ["SlashlightKit"]),
+        .testTarget(name: "SlashlightManifestTests", dependencies: ["SlashlightManifest"]),
         .testTarget(name: "SlashlightTests", dependencies: ["Slashlight"]),
     ]
 )
