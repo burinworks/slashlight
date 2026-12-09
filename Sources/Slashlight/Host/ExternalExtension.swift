@@ -41,7 +41,14 @@ final class ExternalExtension: Extension {
 
     private let file: FileManifest
     private let directory: URL
-    let granted: ExtensionPermissions
+    let requested: ExtensionPermissions
+    private(set) var granted = ExtensionPermissions()
+    private let approvals: ApprovalStore
+    private let onDeny: @MainActor (String) -> Void
+    private let notify: @MainActor (String) -> Void
+    private var decision: LaunchDecision?
+    private var fingerprint = ""
+    private var announceUpdate = false
     private var process: ExtensionProcess?
     private var stdin: FileHandle?
     private var buffer = Data()
@@ -56,7 +63,10 @@ final class ExternalExtension: Extension {
 
     /// Checks the manifest: a valid id that isn't a built-in's, permissions that can be granted, and triggers
     /// that agree with them.
-    init(file: FileManifest, directory: URL, reservedIDs: Set<String> = []) throws {
+    init(file: FileManifest, directory: URL, reservedIDs: Set<String> = [],
+         approvals: ApprovalStore? = nil,
+         onDeny: @escaping @MainActor (String) -> Void = { id in Host.shared.update { if !$0.disabledExtensions.contains(id) { $0.disabledExtensions.append(id) } } },
+         notify: @escaping @MainActor (String) -> Void = { Host.shared.showHUD($0) }) throws {
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_.")
         guard !file.id.isEmpty, file.id.allSatisfy({ allowed.contains($0) }), !file.id.hasPrefix(".") else {
             throw ProtocolError(errorDescription: "id \"\(file.id)\": use lowercase letters, digits, - _ and .")
@@ -92,7 +102,62 @@ final class ExternalExtension: Extension {
         }
         self.file = file
         self.directory = directory
-        self.granted = permissions
+        self.requested = permissions
+        self.approvals = approvals ?? .shared
+        self.onDeny = onDeny
+        self.notify = notify
+    }
+
+    var isRunning: Bool { process?.isRunning == true }
+
+    private func decide() {
+        guard decision == nil else { return }
+        fingerprint = (try? ExtensionFingerprint.cached(folder: directory).hash) ?? ""
+        let d = approvals.decide(id: file.id, fingerprint: fingerprint, requested: requested)
+        decision = d
+        switch d {
+        case .run(let p): granted = p
+        case .runUpdated(let p):
+            granted = p
+            announceUpdate = true
+        case .ask(_, let keep, _): granted = keep ?? ExtensionPermissions()
+        }
+    }
+
+    func consentRequest() -> ConsentRequest? {
+        decide()
+        guard case .ask(let new, _, let isUpdate) = decision else { return nil }
+        return ConsentRequest(id: file.id, title: file.title, source: ConsentRequest.source(directory), lines: new.lines,
+                              why: ConsentRequest.why(file.why), isUpdate: isUpdate, isUndeclaredScript: false)
+    }
+
+    var pendingConsent: ConsentRequest? { consentRequest() }
+
+    func allow() {
+        decide()
+        guard case .ask = decision else { return }
+        approvals.approve(id: file.id, fingerprint: fingerprint, permissions: requested)
+        stopProcess()
+        decision = .run(requested)
+        granted = requested
+    }
+
+    func deny() {
+        stopProcess()
+        onDeny(file.id)
+    }
+
+    private func stopProcess() {
+        if process?.isRunning == true { send(Wire.Request(type: "shutdown", id: 0)) }
+        process?.terminate()
+        process = nil
+    }
+
+    private func consentScreen(_ request: ConsentRequest) -> ListView {
+        ConsentScreen.make(request, icon: manifest.icon, extensionID: file.id,
+                           allow: { [weak self] in self?.allow() },
+                           deny: { [weak self] in self?.deny() },
+                           next: { [weak self] in self?.rootView().map(Outcome.push) })
     }
 
     static func discover(in root: URL, reservedIDs: Set<String> = []) -> [Extension] {
@@ -136,13 +201,31 @@ final class ExternalExtension: Extension {
     }
 
     override func deactivate() async {
-        if process?.isRunning == true { send(Wire.Request(type: "shutdown", id: 0)) }
-        process?.terminate()
-        process = nil
+        stopProcess()
+        decision = nil
+    }
+
+    func suspendForeground() async {
+        guard !granted.background else { return }
+        await deactivate()
+    }
+
+    override func rootView() -> ListView? {
+        if let request = pendingConsent { return consentScreen(request) }
+        return super.rootView()
     }
 
     override func search(_ query: Query) async throws -> [Section] {
-        try await search(query, view: nil)
+        if let request = pendingConsent {
+            let item = Item(id: "consent", title: "Allow \(file.title)?", subtitle: request.lines.map(\.text).joined(separator: " · "),
+                            icon: .symbol("lock.shield"),
+                            primary: Action("Review Permissions") { [weak self] in
+                                guard let self, let request = self.pendingConsent else { return .stay }
+                                return .push(self.consentScreen(request))
+                            })
+            return [Section(file.title, [item])]
+        }
+        return try await search(query, view: nil)
     }
 
     /// `view` is the pushed screen the query belongs to; `nil` for the root screen (v1).
@@ -228,8 +311,16 @@ final class ExternalExtension: Extension {
         try? stdin?.write(contentsOf: data)
     }
 
-    private func launchIfNeeded() throws {
+    func launchIfNeeded() throws {
         if process?.isRunning == true { return }
+        decide()
+        if case .ask(_, nil, _) = decision {
+            throw ProtocolError(errorDescription: "\(file.title) needs your permission first")
+        }
+        if announceUpdate {
+            announceUpdate = false
+            notify("\(file.title) was updated")
+        }
         guard let exe = file.exec.first else { throw ProtocolError(errorDescription: "manifest has empty exec") }
         let p = try ExtensionProcess(executable: exe.hasPrefix("/") ? URL(fileURLWithPath: exe) : directory.appendingPathComponent(exe),
                                      arguments: Array(file.exec.dropFirst()), directory: directory, extensionID: file.id,
@@ -242,6 +333,8 @@ final class ExternalExtension: Extension {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    guard self.process === p || self.process == nil else { return }
+                    if self.process === p { self.decision = nil }
                     let waiting = self.pending
                     self.pending.removeAll()
                     waiting.values.forEach { $0.resume(throwing: ProtocolError(errorDescription: "\(self.file.title) exited")) }

@@ -79,4 +79,28 @@ struct ExtensionIsolationTests {
         usleep(200_000)
         #expect(kill(grandchild, 0) != 0, "the extension's child is still running")
     }
+
+    @Test func waitSeesEveryExitUnderLoad() throws {
+        let here = here
+        let finished = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var stuck = 0
+        for _ in 0..<4 {
+            DispatchQueue.global().async {
+                for _ in 0..<50 {
+                    guard let p = try? ExtensionProcess(executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [], directory: here,
+                                                        extensionID: "evil", sandbox: nil, pipeStdin: false) else { continue }
+                    let done = DispatchSemaphore(value: 0)
+                    p.onExit { _ in done.signal() }
+                    if done.wait(timeout: .now() + 3) == .timedOut {
+                        lock.withLock { stuck += 1 }
+                        break
+                    }
+                }
+                finished.signal()
+            }
+        }
+        for _ in 0..<4 { finished.wait() }
+        #expect(stuck == 0, "\(stuck) children exited without waitUntilExit noticing")
+    }
 }

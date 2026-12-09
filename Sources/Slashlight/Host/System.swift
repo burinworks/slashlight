@@ -26,6 +26,7 @@ enum Paths {
     static var settings: URL { support.appendingPathComponent("settings.json") }
     static var recentExtensions: URL { support.appendingPathComponent("recent-extensions.json") }
     static var recents: URL { support.appendingPathComponent("recents.json") }
+    static var approvals: URL { support.appendingPathComponent("permissions.json") }
 }
 
 /// Extension ids, most recently used first. Used to sort the home screen.

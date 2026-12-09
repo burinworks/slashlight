@@ -13,7 +13,7 @@ import Foundation
 ///   Services (`open`), unless `open` is granted. An app opened that way runs outside the sandbox.
 struct Sandbox {
     var permissions: ExtensionPermissions
-    /// The extension's folder: read and write.
+    /// The extension's folder: read only, so it can't rewrite its own code and dodge the fingerprint.
     var ownFolder: URL?
     /// A script's folder: read only, so it can read itself and files next to it.
     var scriptFolder: URL?
@@ -21,6 +21,7 @@ struct Sandbox {
     var dataFolder: URL
     /// This extension's `TMPDIR`: read and write.
     var tempFolder: URL
+    var proxyPort: UInt16?
 
     static let executable = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
 
@@ -78,11 +79,21 @@ struct Sandbox {
         let never = ExtensionPermissions.neverAllowed.map { home.appendingPathComponent($0) }
         p.append("(deny file-read-data file-write* \(subpaths(never)))")
         // Last, so they win over the Library rule above.
-        let own = [ownFolder, dataFolder, tempFolder].compactMap { $0 }
-        p.append("(allow file-read-data file-write* \(subpaths(own)))")
-        if let scriptFolder { p.append("(allow file-read-data (subpath \(path(scriptFolder))))") }
+        p.append("(allow file-read-data file-write* \(subpaths([dataFolder, tempFolder])))")
+        let readOnly = [ownFolder, scriptFolder].compactMap { $0 }
+        if !readOnly.isEmpty { p.append("(allow file-read-data \(subpaths(readOnly)))") }
 
-        if permissions.network == .none { p.append("(deny network*)") }
+        switch permissions.network {
+        case .none: p.append("(deny network*)")
+        case .any: break
+        case .hosts:
+            if let proxyPort {
+                p.append("(deny network*)")
+                p.append("(allow network-outbound (remote tcp \"localhost:\(proxyPort)\"))")
+            } else {
+                p.append("(deny network*)")
+            }
+        }
         if !permissions.subprocesses { p.append("(deny process-fork)") }
         // Clipboard, Keychain, Apple Events, and every way to use Slashlight's own privacy grants: Accessibility
         // (axserver), and the window server, which screenshots, the window list and synthetic keystrokes go through.
