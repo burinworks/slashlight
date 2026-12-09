@@ -28,8 +28,9 @@ final class StoreExtensionTests {
         list[0].title = "Weather"
         list[2].title = "Notes"
         try f.publish(list)
-        let sections = try await store.search(Query(text: "hel", mode: .scoped))
-        #expect(sections.flatMap(\.items).first?.id == "hello")
+        _ = try await store.search(Query(text: "hel", mode: .scoped))
+        await store.pendingRefresh?.value
+        #expect(store.sections(query: "hel").flatMap(\.items).first?.id == "hello")
     }
 
     @Test func newerVersionShowsUpdate() async throws {
@@ -85,11 +86,23 @@ final class StoreExtensionTests {
         }
     }
 
+    @Test func typingDuringFirstLoadFetchesOnce() async throws {
+        try f.publish(entries(["hello"]))
+        async let a = store.search(Query(text: "h", mode: .scoped))
+        async let b = store.search(Query(text: "he", mode: .scoped))
+        _ = try await (a, b)
+        await store.pendingRefresh?.value
+        #expect(StubProtocol.count(f.indexURL) == 1)
+        #expect(store.sections(query: "").flatMap(\.items).contains { $0.id == "hello" })
+    }
+
     @Test func offlineShowsCacheAndRow() async throws {
         try f.publish(entries(["hello"]))
         await client.refresh(force: true)
         StubProtocol.set(f.indexURL, status: 500, Data())
-        let sections = try await store.search(Query(text: "", mode: .scoped))
+        _ = try await store.search(Query(text: "", mode: .scoped))
+        await store.pendingRefresh?.value
+        let sections = store.sections(query: "")
         let ids = sections.flatMap(\.items).map(\.id)
         #expect(ids.contains("hello"))
         #expect(sections.flatMap(\.items).contains { $0.title == "Couldn't refresh" })

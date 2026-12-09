@@ -46,6 +46,12 @@ final class CatalogInstallerTests {
         #expect(i.updateAvailable(for: "hello") == nil)
     }
 
+    @Test func freshInstallClearsLeftoverApproval() async throws {
+        approvals.approve(id: "hello", fingerprint: "old", permissions: try ExtensionPermissions(.init(network: .any)))
+        try await installer().install(f.entry(id: "hello", zip: f.zip(id: "hello")))
+        #expect(approvals.approval(for: "hello") == nil)
+    }
+
     @Test func hashMismatchRefused() async throws {
         var e = f.entry(id: "hello", zip: f.zip(id: "hello"))
         e.sha256 = String(repeating: "0", count: 64)

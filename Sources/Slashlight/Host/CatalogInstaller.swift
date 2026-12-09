@@ -100,7 +100,7 @@ final class CatalogInstaller {
         } else {
             try FileManager.default.moveItem(at: unpacked, to: destination)
         }
-        if isDisabled(entry.id) { approvals.revoke(id: entry.id) }
+        if receipts[entry.id] == nil || isDisabled(entry.id) { approvals.revoke(id: entry.id) }
         receipts[entry.id] = InstallReceipt(id: entry.id, version: entry.version, commit: entry.commit,
                                             installedAt: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)))
         saveReceipts()

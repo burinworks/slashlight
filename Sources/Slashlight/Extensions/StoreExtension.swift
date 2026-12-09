@@ -7,6 +7,7 @@ final class StoreExtension: Extension {
     private let installer: CatalogInstaller
     private let open: @MainActor (String) -> Outcome
     private var refreshedThisOpen = false
+    private(set) var pendingRefresh: Task<Void, Never>?
 
     @MainActor
     init(client: CatalogClient? = nil, installer: CatalogInstaller? = nil, open: (@MainActor (String) -> Outcome)? = nil) {
@@ -36,8 +37,16 @@ final class StoreExtension: Extension {
     }
 
     override func search(_ query: Query) async throws -> [Section] {
-        await client.refresh(force: !refreshedThisOpen)
-        refreshedThisOpen = true
+        if pendingRefresh == nil {
+            let force = !refreshedThisOpen
+            refreshedThisOpen = true
+            pendingRefresh = Task { [weak self] in
+                guard let self else { return }
+                await self.client.refresh(force: force)
+                self.pendingRefresh = nil
+                self.context?.refresh()
+            }
+        }
         return sections(query: query.text)
     }
 

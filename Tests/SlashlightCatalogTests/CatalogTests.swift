@@ -90,6 +90,20 @@ final class CatalogTests {
         #expect(CatalogLint.problems(try ext("hello")).isEmpty)
     }
 
+    @Test func lintRejectsBuildFolders() throws {
+        let dir = try ext("hello")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".build/release"), withIntermediateDirectories: true)
+        #expect(CatalogLint.problems(dir).contains(".build: build output and tool folders aren't accepted"))
+    }
+
+    @Test func lintRejectsRemoteAndBinaryPackages() throws {
+        let manifest = #"let package = Package(name: "x", dependencies: [.package(url: "https://e.com/x", from: "1.0.0")], targets: [.binaryTarget(name: "b", url: "https://e.com/b.zip", checksum: "0")])"#
+        let dir = try ext("hello", files: ["Package.swift": Data(manifest.utf8)])
+        let problems = CatalogLint.problems(dir)
+        #expect(problems.contains("Package.swift: remote package dependencies aren't accepted"))
+        #expect(problems.contains("Package.swift: binary targets aren't accepted"))
+    }
+
     @Test func lintRejectsBuiltInID() throws {
         #expect(CatalogLint.problems(try ext("clipboard")).contains("clipboard is a built-in's id"))
     }

@@ -4,6 +4,13 @@ import SlashlightCatalog
 
 final class StubProtocol: URLProtocol {
     nonisolated(unsafe) static var routes: [String: (Int, Data)] = [:]
+    nonisolated(unsafe) static var hits: [String: Int] = [:]
+
+    static func count(_ url: URL) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return hits[url.absoluteString] ?? 0
+    }
     static let lock = NSLock()
 
     static func set(_ url: URL, status: Int = 200, _ data: Data) {
@@ -18,6 +25,7 @@ final class StubProtocol: URLProtocol {
     override func startLoading() {
         Self.lock.lock()
         let route = Self.routes[request.url!.absoluteString]
+        Self.hits[request.url!.absoluteString, default: 0] += 1
         Self.lock.unlock()
         guard let (status, data) = route else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))

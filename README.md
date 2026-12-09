@@ -110,7 +110,7 @@ Drop the binary and a `manifest.json` into `~/Library/Application Support/Slashl
 
 ### Extension Store
 
-Type `/store` to browse community extensions. Each one shows what it may access before you install it, installs with ↵, and asks for permission on its first run. Every extension in the store is built from source in [burinworks/slashlight-extensions](https://github.com/burinworks/slashlight-extensions) after review; the app checks the catalog's signature and each download's SHA-256. Updates never install on their own: the Store and Settings → Extensions show **Update**.
+Coming soon: the catalog repo isn't public yet, so `/store` can't load a catalog in this build. Type `/store` to browse community extensions. Each one shows what it may access before you install it, installs with ↵, and asks for permission on its first run. Every extension in the store is built from source in [burinworks/slashlight-extensions](https://github.com/burinworks/slashlight-extensions) after review; the app checks the catalog's signature and each download's SHA-256. Updates never install on their own: the Store and Settings → Extensions show **Update**.
 
 - [Writing extensions](docs/writing-extensions.md): a step-by-step guide
 - [Extension protocol](docs/extension-protocol.md): the JSON wire format, for Python, Node, Go or Rust extensions

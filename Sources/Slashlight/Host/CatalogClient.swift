@@ -45,8 +45,11 @@ final class CatalogClient {
 
     func refresh(force: Bool) async {
         if !force, let lastAttempt, Date().timeIntervalSince(lastAttempt) < Self.refreshInterval { return }
+        let data = await fetch(indexURL)
+        let sigData = data == nil ? nil : await fetch(sigURL)
+        if Task.isCancelled { return }
         lastAttempt = Date()
-        guard let data = await fetch(indexURL), let sigData = await fetch(sigURL) else {
+        guard let data, let sigData else {
             lastError = "Couldn't refresh"
             return
         }

@@ -28,6 +28,19 @@ public enum CatalogLint {
             }
         } catch { problems.append(error.localizedDescription) }
         do { _ = try ExtensionMeta.load(folder) } catch { problems.append(error.localizedDescription) }
+        for name in CatalogRules.skipped.sorted() where name != ".DS_Store" {
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+                problems.append("\(name): build output and tool folders aren't accepted")
+            }
+        }
+        if let package = try? String(contentsOf: folder.appendingPathComponent("Package.swift"), encoding: .utf8) {
+            let code = package.filter { !$0.isWhitespace }
+            if code.contains(".package(url:") || code.contains(".package(name:") && code.contains("url:") {
+                problems.append("Package.swift: remote package dependencies aren't accepted")
+            }
+            if code.contains(".binaryTarget(") { problems.append("Package.swift: binary targets aren't accepted") }
+            if code.contains(".plugin(") || code.contains("plugins:") { problems.append("Package.swift: build plugins aren't accepted") }
+        }
         do {
             var total = 0
             for f in try CatalogRules.files(in: folder) {

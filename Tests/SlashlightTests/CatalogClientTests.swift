@@ -57,6 +57,17 @@ final class CatalogClientTests {
         #expect(c.lastError == "Couldn't verify the catalog")
     }
 
+    @Test func cancelledRefreshRecordsNothing() async throws {
+        try f.publish([f.entry(id: "hello", zip: f.zip(id: "hello"))])
+        let c = f.client()
+        let t = Task { await c.refresh(force: true) }
+        t.cancel()
+        await t.value
+        #expect(c.lastError == nil)
+        await c.refresh(force: false)
+        #expect(c.index?.entries.map(\.id) == ["hello"])
+    }
+
     @Test func refreshIsThrottled() async throws {
         try f.publish([f.entry(id: "hello", zip: f.zip(id: "hello"))])
         let c = f.client()

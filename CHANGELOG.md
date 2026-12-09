@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - A network host list is enforced: an extension that lists `api.example.com` reaches only that host, through a local filtering proxy. A program that ignores the proxy gets no network at all.
 - Extensions without `background` stop when the panel closes.
 - A script command that fails without network access offers **Allow Network for This Script**.
-- Extension Store (`/store`): browse, install, update and uninstall community extensions from the signed catalog at `burinworks/slashlight-extensions`. Downloads are checked against the catalog's SHA-256 and permissions; updates are never automatic. Settings → Extensions shows "From the catalog · v1.2.0" and an **Update** button.
+- Extension Store (`/store`), app side only until the catalog repo goes live: browse, install, update and uninstall community extensions from the signed catalog at `burinworks/slashlight-extensions`. Downloads are checked against the catalog's SHA-256 and permissions; updates are never automatic. Settings → Extensions shows "From the catalog · v1.2.0" and an **Update** button.
 - `slashlight-catalog`: the command-line tool the catalog's CI uses to lint, build, pack, diff and sign extensions.
 
 ### Changed
