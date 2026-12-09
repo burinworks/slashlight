@@ -23,7 +23,6 @@ final class ExtensionProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var exitStatus: Int32?
     private var exitWaiters: [(Int32) -> Void] = []
-    private var source: DispatchSourceProcess?
     private var proxy: HostFilterProxy?
 
     struct LaunchError: LocalizedError {
@@ -138,11 +137,16 @@ final class ExtensionProcess: @unchecked Sendable {
         stdin = inPipe?.fileHandleForWriting
         stdout = outPipe?.fileHandleForReading
 
-        let source = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
-        source.setEventHandler { [weak self] in self?.reap() }
-        self.source = source
-        source.resume()
-        DispatchQueue.global().async { [weak self] in self?.reap(blocking: false) }
+        let waiter = Thread { [self] in
+            var raw: Int32 = 0
+            var result: pid_t
+            repeat { result = waitpid(child, &raw, 0) } while result == -1 && errno == EINTR
+            guard result == child else { return }
+            self.finish(raw)
+        }
+        waiter.name = "Slashlight: wait for \(executable.lastPathComponent) (\(child))"
+        waiter.stackSize = 64 * 1024
+        waiter.start()
     }
 
     var isRunning: Bool { lock.withLock { exitStatus == nil } }
@@ -178,11 +182,7 @@ final class ExtensionProcess: @unchecked Sendable {
         kill(-pid, SIGINT)
     }
 
-    private func reap(blocking: Bool = true) {
-        var raw: Int32 = 0
-        var result: pid_t
-        repeat { result = waitpid(pid, &raw, blocking ? 0 : WNOHANG) } while result == -1 && errno == EINTR
-        guard result == pid else { return }
+    private func finish(_ raw: Int32) {
         let signal = raw & 0x7F
         let status = signal == 0 ? (raw >> 8) & 0xFF : 128 + signal
         lock.lock()
@@ -190,7 +190,6 @@ final class ExtensionProcess: @unchecked Sendable {
         let waiters = exitWaiters
         exitWaiters.removeAll()
         lock.unlock()
-        source?.cancel()
         proxy?.stop()
         waiters.forEach { $0(status) }
     }
