@@ -25,6 +25,8 @@ enum Paths {
     static var recentExtensions: URL { support.appendingPathComponent("recent-extensions.json") }
     static var recents: URL { support.appendingPathComponent("recents.json") }
     static var approvals: URL { support.appendingPathComponent("permissions.json") }
+    static var catalog: URL { support.appendingPathComponent("catalog", isDirectory: true) }
+    static var extensionData: URL { support.appendingPathComponent("ExtensionData", isDirectory: true) }
 }
 
 struct RecentsList: Equatable {

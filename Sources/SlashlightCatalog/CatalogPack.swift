@@ -15,9 +15,19 @@ public enum CatalogPack {
         return Packed(sha256: CatalogSigning.sha256(data), size: data.count)
     }
 
+    public struct Entry: Equatable {
+        public let name: String
+        public let content: Data
+        public let mode: UInt32
+
+        public init(name: String, content: Data, mode: UInt32) {
+            self.name = name
+            self.content = content
+            self.mode = mode
+        }
+    }
+
     public static func archive(_ folder: URL) throws -> Data {
-        var body = Data()
-        var central = Data()
         let files = try CatalogRules.files(in: folder)
         var directories = Set<String>()
         for f in files {
@@ -27,12 +37,18 @@ public enum CatalogPack {
                 parts = parts.dropLast()
             }
         }
-        var entries: [(name: String, content: Data, mode: UInt32)] = directories.sorted().map { ($0, Data(), 0o040755) }
+        var entries = directories.sorted().map { Entry(name: $0, content: Data(), mode: 0o040755) }
         for f in files {
             let attrs = try FileManager.default.attributesOfItem(atPath: f.url.path)
             let perm = (attrs[.posixPermissions] as? NSNumber)?.uint32Value ?? 0o644
-            entries.append((f.path, try Data(contentsOf: f.url), 0o100000 | (perm & 0o111 != 0 ? 0o755 : 0o644)))
+            entries.append(Entry(name: f.path, content: try Data(contentsOf: f.url), mode: 0o100000 | (perm & 0o111 != 0 ? 0o755 : 0o644)))
         }
+        return archive(entries: entries)
+    }
+
+    public static func archive(entries: [Entry]) -> Data {
+        var body = Data()
+        var central = Data()
         for e in entries {
             let name = Data(e.name.utf8)
             let crc = crc32(e.content)
@@ -84,6 +100,29 @@ public enum CatalogPack {
         body.append(le32: centralOffset)
         body.append(le16: 0)
         return body
+    }
+
+    public static func listing(_ zip: Data) throws -> [(name: String, mode: UInt32)] {
+        let bytes = [UInt8](zip)
+        func u16(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 }
+        func u32(_ i: Int) -> Int { u16(i) | u16(i + 2) << 16 }
+        let bad = ManifestError("not a zip file")
+        guard bytes.count >= 22 else { throw bad }
+        var end = bytes.count - 22
+        while end >= max(0, bytes.count - 22 - 65535), u32(end) != 0x06054b50 { end -= 1 }
+        guard end >= 0, u32(end) == 0x06054b50 else { throw bad }
+        let count = u16(end + 10)
+        var at = u32(end + 16)
+        var out: [(String, UInt32)] = []
+        for _ in 0..<count {
+            guard at + 46 <= bytes.count, u32(at) == 0x02014b50 else { throw bad }
+            let nameLength = u16(at + 28), extra = u16(at + 30), comment = u16(at + 32)
+            guard at + 46 + nameLength <= bytes.count else { throw bad }
+            let name = String(decoding: bytes[(at + 46)..<(at + 46 + nameLength)], as: UTF8.self)
+            out.append((name, UInt32(u32(at + 38)) >> 16))
+            at += 46 + nameLength + extra + comment
+        }
+        return out
     }
 
     private static func deflate(_ data: Data) -> Data? {

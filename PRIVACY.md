@@ -10,6 +10,8 @@ Slashlight has no account, no analytics and no telemetry, and there is no Slashl
 | Converting currencies in the calculator (`100 usd`) | ExchangeRate-API: `open.er-api.com`. Rates are cached on your Mac. | Your IP address only. |
 | Running a web search, a quicklink or a URL command | The site you chose (Google, DuckDuckGo, GitHub…) opens in your browser. | Whatever that link contains, from your browser. |
 | Running a command that uses the network, such as the example `/my-ip` (`api.ipify.org`) or an HTTP command | The address in that command. | What the command sends. |
+| Opening the Extension Store (`/store`), at most every 6 hours | The signed catalog index on GitHub Pages: `burinworks.github.io/slashlight-extensions/index.json` and `index.json.sig`. | Your IP address, as part of the request. |
+| Installing or updating an extension from the Store | The extension's zip on GitHub Releases (`github.com/burinworks/slashlight-extensions/releases`). | Your IP address, as part of the request. |
 | Extensions and script commands you install | Only hosts their permissions allow (see [extension permissions](docs/extension-permissions.md)). | Up to the extension. |
 
 ## What stays on your Mac
