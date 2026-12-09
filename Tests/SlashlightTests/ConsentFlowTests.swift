@@ -170,3 +170,23 @@ struct ConsentFlowTests {
         #expect(gate.accepts(isRepeat: false, at: shown.addingTimeInterval(0.6)))
     }
 }
+
+@MainActor
+@Suite("Consent keys")
+struct ConsentKeyTests {
+    private let gate = ConsentKeyGate(shownAt: Date(timeIntervalSinceNow: -1))
+
+    @Test func escapeGoesBackWithoutDenying() {
+        #expect(ConsentScreen.action(for: "escape", isRepeat: false, gate: gate) == .back)
+    }
+
+    @Test func returnAllowsOnlyThroughTheGate() {
+        #expect(ConsentScreen.action(for: "return", isRepeat: false, gate: gate) == .allow)
+        #expect(ConsentScreen.action(for: "return", isRepeat: true, gate: gate) == .ignore)
+        #expect(ConsentScreen.action(for: "return", isRepeat: false, gate: ConsentKeyGate(shownAt: Date())) == .ignore)
+    }
+
+    @Test func otherKeysPassThrough() {
+        #expect(ConsentScreen.action(for: "a", isRepeat: false, gate: gate) == nil)
+    }
+}

@@ -117,6 +117,16 @@ struct ConsentKeyGate {
 
 @MainActor
 enum ConsentScreen {
+    enum KeyAction { case allow, back, ignore }
+
+    static func action(for key: String, isRepeat: Bool, gate: ConsentKeyGate, at now: Date = Date()) -> KeyAction? {
+        switch key {
+        case "return", "enter": return gate.accepts(isRepeat: isRepeat, at: now) ? .allow : .ignore
+        case "escape": return .back
+        default: return nil
+        }
+    }
+
     static func make(_ request: ConsentRequest, icon: Icon, extensionID: String?,
                      allow: @escaping () -> Void, deny: @escaping () -> Void,
                      next: @escaping () async -> Outcome?) -> ListView {
@@ -138,18 +148,15 @@ enum ConsentScreen {
                                                           onAllow: { finishAllow(Host.shared.model) },
                                                           onDeny: { finishDeny(Host.shared.model) }))
         let screen = EmbeddedScreen(view: hosting, height: height,
-                                    hints: { [PaletteModel.Hint(keys: "↵", label: "Allow"), PaletteModel.Hint(keys: "esc", label: "Don’t Allow")] }
+                                    hints: { [PaletteModel.Hint(keys: "↵", label: "Allow"), PaletteModel.Hint(keys: "esc", label: "Back")] }
         ) { event, model in
-            switch KeyCodes.key(for: event) {
-            case "return", "enter":
-                if keys.accepts(isRepeat: event.isARepeat) { finishAllow(model) }
-                return true
-            case "escape":
-                finishDeny(model)
-                return true
-            default:
-                return false
+            switch action(for: KeyCodes.key(for: event), isRepeat: event.isARepeat, gate: keys) {
+            case .allow: finishAllow(model)
+            case .back: model.pop()
+            case .ignore: break
+            case nil: return false
             }
+            return true
         }
         screen.attach(to: list)
         return list
