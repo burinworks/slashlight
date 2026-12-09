@@ -4,11 +4,8 @@ import Foundation
 import Testing
 @testable import Slashlight
 
-/// Each test runs a real program under the sandbox the host would build and checks that what a malicious
-/// extension tries first fails, and that what its permissions grant still works.
 @Suite("Extension sandbox", .serialized)
 final class SandboxTests {
-    /// A folder in the home folder, like ~/Documents, that the extension wasn't given.
     private let homeFolder: URL
     private let secret: URL
 
@@ -38,8 +35,6 @@ final class SandboxTests {
         p.subprocesses = true
         return try run(p, "/bin/sh", ["-c", script])
     }
-
-    // MARK: Files
 
     @Test func cantReadTheHomeFolder() throws {
         defer { cleanUp() }
@@ -133,7 +128,6 @@ final class SandboxTests {
     }
 
     @Test func cantChangeProgramsOutsideHome() throws {
-        // /usr/local and /opt/homebrew belong to the user, so only the sandbox stops an extension replacing `git`.
         let r = try sh(.init(), "echo x > /usr/local/.slashlight-sandbox-test || echo x > /opt/homebrew/.slashlight-sandbox-test; echo $?")
         #expect(!FileManager.default.fileExists(atPath: "/usr/local/.slashlight-sandbox-test"))
         #expect(!FileManager.default.fileExists(atPath: "/opt/homebrew/.slashlight-sandbox-test"))
@@ -142,7 +136,6 @@ final class SandboxTests {
 
     @Test func neverReachesSecretsEvenInsideAGrantedFolder() throws {
         defer { cleanUp() }
-        // Granting ~/.config must not grant ~/.config/gh: the never-allowed rule has to come later and win.
         var p = ExtensionPermissions()
         p.read = [ExtensionPermissions.home.appendingPathComponent(".config")]
         let profile = Sandbox(permissions: p, dataFolder: homeFolder, tempFolder: homeFolder).profile
@@ -154,7 +147,6 @@ final class SandboxTests {
     @Test func hasItsOwnDataAndTempFolders() throws {
         let r = try sh(.init(), "echo ok > \"$TMPDIR/t\" && cat \"$TMPDIR/t\" && echo ok > \"$SLASHLIGHT_DATA_DIR/d\" && cat \"$SLASHLIGHT_DATA_DIR/d\"")
         #expect(r.output == "ok\nok\n", "\(r.output)")
-        // Slashlight's own temp folder is someone else's.
         let ours = NSTemporaryDirectory() + "slashlight-sandbox-\(UUID().uuidString).txt"
         try "ours".write(toFile: ours, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: ours) }
@@ -167,9 +159,6 @@ final class SandboxTests {
         #expect(try run(.init(), "/bin/cat", [settings.path]).status != 0)
     }
 
-    // MARK: Network
-
-    /// A listening socket on 127.0.0.1, so the test needs no internet.
     private func listener() throws -> (fd: Int32, port: UInt16) {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         var addr = sockaddr_in()
@@ -197,17 +186,13 @@ final class SandboxTests {
         #expect(try sh(p, check).status == 0)
     }
 
-    // MARK: Programs and services
-
     @Test func startsNoProgramsUnlessGranted() throws {
-        // "; true" so sh has to fork: a lone last command is exec()d in place.
         let denied = try run(.init(), "/bin/sh", ["-c", "/bin/echo child; true"])
         #expect(!denied.output.contains("child\n"))
         #expect(try sh(.init(), "/bin/echo child").output == "child\n")
     }
 
     @Test func cantReadTheClipboard() throws {
-        // The font pasteboard, so the test leaves what you copied alone.
         let board = NSPasteboard(name: .font)
         board.clearContents()
         board.setString("clipboard-secret", forType: .string)
@@ -217,7 +202,6 @@ final class SandboxTests {
     }
 
     @Test func cantOpenAppsUnlessGranted() throws {
-        // An app opened this way would run outside the sandbox.
         let r = try sh(.init(), "/usr/bin/open -g -j /System/Applications/Calculator.app")
         #expect(r.status != 0)
         if r.status == 0 { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").forEach { $0.terminate() } }
@@ -241,8 +225,6 @@ final class SandboxTests {
         cleanUp()
     }
 
-    /// Runs under our responsibility (granted ~/Documents), so only the profile stands between it and whatever
-    /// Accessibility and Screen Recording access the test runner has. Skipped where python3 isn't installed.
     @Test func cantUseSlashlightsAccessibilityOrScreen() throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/python3"),
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
@@ -279,7 +261,6 @@ final class SandboxTests {
         let out = String(decoding: proc.stdout?.readDataToEndOfFile() ?? Data(), as: UTF8.self)
         _ = proc.waitUntilExit()
         #expect(out.contains("ax False windows False image False"), "\(out)")
-        // Without the sandbox the same probe reaches Finder's windows whenever the test runner may.
         if ProcessInfo.processInfo.environment["SLASHLIGHT_PROBE_CONTROL"] != nil {
             let plain = Process()
             plain.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -291,8 +272,6 @@ final class SandboxTests {
             print("PROBE control:", String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
         }
     }
-
-    // MARK: Manifests and headers
 
     @Test func foldersThatCantBeGranted() throws {
         for bad in ["~", "~/", "~/.ssh", "~/.ssh/keys", "~/Library", "~/Library/Keychains", "~/Doc*", "/etc", "~/Documents/../.ssh", "Documents"] {

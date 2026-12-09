@@ -7,7 +7,6 @@ import Testing
 struct SearchRankingTests {
     private func item(_ id: String, _ title: String) -> Item { Item(id: id, title: title, primary: Action("Open") { .close }) }
 
-    /// What the main search gets back for a query, in the order the extensions answer.
     private func results(apps: [String], extensions: [(String, String)] = [], web: Bool = true) -> [(String?, Section)] {
         var parts: [(String?, Section)] = [("apps", Section("Applications", apps.map { item("/Applications/\($0).app", $0) }))]
         parts += extensions.map { ($0.0, Section("Extensions", [item("open-\($0.0)", $0.1)])) }
@@ -36,7 +35,6 @@ struct SearchRankingTests {
         let memory = SearchMemory(url: nil)
         let parts = results(apps: ["Calendar"], extensions: [("clipboard", "Clipboard History")])
         let calendar = RootRanking.key("apps", item("/Applications/Calendar.app", "Calendar"))
-        // Equal by name and kind would favour the extension; three picks of Calendar for "c" turn it around.
         for _ in 0..<3 { memory.record(query: "c", key: calendar) }
         let ranked = RootRanking.rank(parts, query: "c", topHit: true) { memory.boost(query: "c", key: $0) }
         #expect(topHit(ranked) == "Calendar")

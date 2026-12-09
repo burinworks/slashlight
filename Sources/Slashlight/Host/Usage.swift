@@ -1,37 +1,26 @@
 import Foundation
 
-/// One thing the user did in Slashlight. Stored one JSON object per line in `usage/events.jsonl`, on this Mac only.
 struct UsageEvent: Codable, Equatable {
     enum Kind: String, Codable {
-        /// The panel appeared.
         case open
-        /// An action ran.
         case run
     }
 
     enum Input: String, Codable {
-        /// ↵ / ⌘↵ on the selected row.
         case key
         case click
-        /// ⌘1…⌘9.
         case number
-        /// An action's own shortcut, or ⌘K.
         case shortcut
-        /// Releasing the held modifier in the window switcher.
         case hold
     }
 
     var time: Date
     var kind: Kind
-    /// Extension id; for `open`, the extension the panel opened on (nil = the home screen).
     var ext: String?
-    /// Item title, kept only where it is meaningful and not private (an app name, not a clipboard entry).
     var item: String?
     var action: String?
-    /// Position of the row in the results, 0 = first.
     var rank: Int?
     var queryLength: Int?
-    /// Milliseconds from the panel opening to the action.
     var latency: Int?
     var input: Input?
 
@@ -40,20 +29,16 @@ struct UsageEvent: Codable, Equatable {
     }
 }
 
-/// Records usage events and keeps them in memory for the Usage Insights extension.
 @MainActor
 final class UsageStore {
     static let shared = UsageStore(directory: Paths.support.appendingPathComponent("usage", isDirectory: true))
 
-    /// Events older than this are dropped when the log is loaded.
     static let retention: TimeInterval = 365 * 86_400
-    /// Items from these extensions are recorded without their title: the title is the user's data or meaningless.
     static let anonymousItems: Set<String> = ["clipboard", "calculator", "web-search", "files"]
 
     private(set) var events: [UsageEvent] = []
     var isEnabled: Bool { !readOnly && !Host.shared.settings.disabledExtensions.contains("insights") }
 
-    /// Debug runs (`--snapshot`) never write to the real log; `--sample-usage` shows made-up data instead.
     private let readOnly = CommandLine.arguments.contains("--snapshot") || CommandLine.arguments.contains("--sample-usage")
 
     private let file: URL
@@ -65,7 +50,6 @@ final class UsageStore {
         if CommandLine.arguments.contains("--sample-usage") { events = Self.sample() } else { load() }
     }
 
-    /// Five weeks of plausible activity, for screenshots and trying the dashboard.
     nonisolated static func sample(now: Date = Date()) -> [UsageEvent] {
         var rng = SystemRandomNumberGenerator()
         let picks: [(ext: String, item: String?, weight: Int)] = [
@@ -135,7 +119,6 @@ final class UsageStore {
         let all = data.split(separator: 0x0A).compactMap { try? Self.decoder.decode(UsageEvent.self, from: Data($0)) }
         events = all.filter { $0.time >= cutoff }
         if events.count < all.count {
-            // Rewrite without the expired events.
             let lines = events.compactMap { try? Self.encoder.encode($0) }
             try? Data(lines.joined(separator: [0x0A]) + [0x0A]).write(to: file, options: .atomic)
         }
@@ -154,7 +137,6 @@ final class UsageStore {
     }()
 }
 
-/// Numbers and insights for one period, computed from raw events.
 struct UsageReport {
     enum Period: String, CaseIterable {
         case week = "7 Days", month = "30 Days", all = "All Time"
@@ -185,22 +167,16 @@ struct UsageReport {
     let opens: Int
     let actions: Int
     let activeDays: Int
-    /// Consecutive days with any activity, ending today (or yesterday, if today has none yet).
     let streak: Int
     let byExtension: [Count]
     let topItems: [Count]
     let daily: [Day]
-    /// Actions per hour of the day, 0…23.
     let hourly: [Int]
-    /// Share of actions run on the first result.
     let firstResultShare: Double?
-    /// Share of actions run from the keyboard.
     let keyboardShare: Double?
-    /// Median milliseconds from opening the panel to running an action.
     let medianLatency: Int?
     let unused: [String]
 
-    /// `extensions` maps every enabled extension id to its title; the ones never used show up in `unused`.
     init(events: [UsageEvent], period: Period, extensions: [String: String], now: Date = Date(), calendar: Calendar = .current) {
         self.period = period
         let today = calendar.startOfDay(for: now)
@@ -252,7 +228,6 @@ struct UsageReport {
         unused = extensions.filter { !used.contains($0.key) }.map(\.value).sorted()
     }
 
-    /// Short, plain-language observations, most interesting first.
     var insights: [String] {
         var out: [String] = []
         guard actions > 0 else { return ["Nothing recorded yet. Use Slashlight for a day and come back."] }

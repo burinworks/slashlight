@@ -1,7 +1,5 @@
 import Foundation
 
-/// What an extension or script command says it needs (`permissions` in manifest.json, `@slashlight.*` header lines
-/// in a script). Anything not listed here is blocked by the sandbox. See docs/extension-permissions.md.
 struct ExtensionPermissions: Equatable, Codable {
     enum Network: Equatable, Codable {
         case none
@@ -10,13 +8,11 @@ struct ExtensionPermissions: Equatable, Codable {
     }
 
     var network: Network = .none
-    /// Absolute, validated folders.
     var read: [URL] = []
     var write: [URL] = []
     var defaultSearch = false
     var background = false
     var subprocesses = false
-    /// Open apps, files and websites through Launch Services (`open`). An opened app runs outside the sandbox.
     var open = false
 
     struct Invalid: LocalizedError, Equatable {
@@ -24,7 +20,6 @@ struct ExtensionPermissions: Equatable, Codable {
         init(_ message: String) { errorDescription = message }
     }
 
-    /// Folders no permission can reach. Checked when a manifest is read, and denied again in the sandbox profile.
     static let neverAllowed = [
         "Library", ".ssh", ".gnupg", ".aws", ".azure", ".config/gh", ".config/gcloud", ".docker", ".kube",
         ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".password-store", ".zsh_history", ".bash_history",
@@ -33,7 +28,6 @@ struct ExtensionPermissions: Equatable, Codable {
 
     static var home: URL { URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL }
 
-    /// `~/Documents` → absolute URL, or why the folder can't be granted.
     static func folder(_ raw: String) throws -> URL {
         let text = raw.trimmingCharacters(in: .whitespaces)
         guard !text.contains("*"), !text.contains("?") else { throw Invalid("\(raw): wildcards aren't allowed; name the folder") }
@@ -51,8 +45,6 @@ struct ExtensionPermissions: Equatable, Codable {
         }
         return url
     }
-
-    // MARK: manifest.json
 
     struct FileBlock: Codable, Equatable {
         struct Files: Codable, Equatable {
@@ -110,7 +102,6 @@ struct ExtensionPermissions: Equatable, Codable {
         open = block.open ?? false
     }
 
-    /// `api.example.com` or `*.example.com`.
     static func host(_ raw: String) throws -> String {
         let h = raw.trimmingCharacters(in: .whitespaces).lowercased()
         let bare = h.hasPrefix("*.") ? String(h.dropFirst(2)) : h
@@ -120,11 +111,6 @@ struct ExtensionPermissions: Equatable, Codable {
         return h
     }
 
-    // MARK: Script headers
-
-    /// Raycast script commands have no manifest. `# @slashlight.network api.github.com`,
-    /// `# @slashlight.files.read ~/Documents`, `# @slashlight.files.write ~/Notes`, `# @slashlight.open true`.
-    /// A script always gets `subprocesses`, since a shell script runs other programs.
     init(scriptHeaders meta: [String: String]) throws {
         func list(_ key: String) -> [String] {
             (meta[key] ?? "").split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
@@ -137,7 +123,6 @@ struct ExtensionPermissions: Equatable, Codable {
         subprocesses = true
     }
 
-    /// `# @slashlight.network any` → ["network": "any"]
     static func scriptHeaders(_ source: String) -> [String: String] {
         var meta: [String: String] = [:]
         for raw in source.split(whereSeparator: \.isNewline).prefix(120) {

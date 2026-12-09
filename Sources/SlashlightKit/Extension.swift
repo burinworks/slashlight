@@ -24,16 +24,10 @@ import AppKit
 open class Extension {
     public init() {}
 
-    /// The host-provided services. Available from `activate(context:)` onwards.
     public private(set) var context: ExtensionContext!
-
-    // MARK: Identity
 
     open var manifest: Manifest { fatalError("\(type(of: self)) must override `manifest`") }
 
-    // MARK: How the user reaches it
-
-    /// Where this extension shows up. See `Trigger`.
     open var triggers: [Trigger] { [] }
 
     /// macOS permissions this extension needs. The host asks for them only when the extension is used.
@@ -43,9 +37,6 @@ open class Extension {
     /// key or clear it. Every extension with a screen also gets an "Open <title>" slot there, with no key by default.
     open var hotkeys: [HotkeyAction] { [] }
 
-    // MARK: Lifecycle
-
-    /// Called by the host. Stores the context, then calls `activate(context:)`.
     public final func start(context: ExtensionContext) async {
         self.context = context
         await activate(context: context)
@@ -57,8 +48,6 @@ open class Extension {
     /// Called each time the panel opens. Reload anything cached (app lists, window lists), then call
     /// `context.refresh()` if the visible results changed. Must return quickly: start slow work in a `Task`.
     open func panelWillOpen() {}
-
-    // MARK: Results
 
     /// Results for the current query. Called on every keystroke; the previous call is cancelled,
     /// so long-running work should check `Task.isCancelled` or use `try await Task.sleep` to debounce.
@@ -91,7 +80,6 @@ public struct Manifest {
     public var icon: Icon
     public var version: String
     public var author: String?
-    /// What the home screen's Recent section shows after the user used this extension.
     public var recents: RecentsMode
 
     public init(id: String, title: String, subtitle: String? = nil, icon: Icon, version: String = "1.0", author: String? = nil,
@@ -106,18 +94,15 @@ public struct Manifest {
     }
 }
 
-/// How an extension appears in Recent on the home screen.
 public enum RecentsMode: String, Sendable {
     /// The items the user ran ("Left Half", "/my-ip", Safari). Use when each item is a command of its own.
     case actions
     /// The extension itself (Clipboard History). Use when items are content, not commands.
     case wholeExtension = "extension"
-    /// Never listed (the calculator, web search).
     case hidden = "none"
 }
 
 public enum Trigger: Equatable {
-    /// Contributes results when the user types plain text (apps, files…).
     case defaultSearch
     /// Takes over the bar when the text starts with this prefix, e.g. `>` for the terminal.
     /// `search` receives the text after the prefix with `mode == .prefix`.
@@ -135,12 +120,10 @@ public enum Permission: String, CaseIterable {
     case automation
 }
 
-/// An action an extension offers to run with a key (`Extension.hotkeys`).
 public struct HotkeyAction {
     public enum Scope: String, Sendable, CaseIterable {
         /// Works anywhere on the Mac while Slashlight runs, panel open or not. The key needs ⌘, ⌥ or ⌃.
         case global
-        /// Works only while one of this extension's screens is open in the panel.
         case local
     }
 
@@ -148,15 +131,12 @@ public struct HotkeyAction {
     public var id: String
     public var title: String
     public var scope: Scope
-    /// The key until the user changes it; nil leaves the action without one.
     public var defaultShortcut: Shortcut?
-    /// Shown next to it in Settings; the extension's icon when nil.
     public var icon: Icon?
     /// Gets the key that was pressed, which is the user's choice when they changed it. A global action's
     /// outcome applies to the panel only when it asks for it: `.push` opens the panel, `.hud` and `.paste` work as
     /// usual, the rest do nothing.
     public var run: @MainActor (Shortcut) async throws -> Outcome
-    /// Set by `itemAction(_:title:default:)`: the key runs the selected item's action with this id instead of `run`.
     public private(set) var itemActionID: String?
 
     public init(id: String, title: String, scope: Scope, default shortcut: Shortcut? = nil, icon: Icon? = nil,

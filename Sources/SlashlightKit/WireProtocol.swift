@@ -5,7 +5,6 @@ import Foundation
 public enum Wire {
     public static let version = 2
 
-    /// Host → extension.
     public struct Request: Codable {
         /// "hello" | "search" | "run" | "hotkey" | "dispose" | "shutdown".
         /// `hotkey`: the user pressed one of the manifest's hotkeys; `actionId` names it and `query` holds the key
@@ -13,7 +12,6 @@ public enum Wire {
         public var type: String
         public var id: Int
         public var query: String?
-        /// "default" | "command" | "prefix" | "scoped"
         public var mode: String?
         public var filter: String?
         public var itemId: String?
@@ -31,20 +29,15 @@ public enum Wire {
 
     /// Extension → host. `id` echoes the request; messages without `id` are unsolicited.
     public struct Message: Codable {
-        /// "hello" | "results" | "outcome" | "error" | "refresh" | "hud" | "detail" | "copy"
         public var type: String
         public var id: Int?
         public var version: Int?
         public var sections: [WSection]?
         public var outcome: WOutcome?
         public var message: String?
-        /// v2: the pushed screen a `refresh` / `detail` targets.
         public var view: String?
-        /// v2 `detail`: new text for the screen's detail area; appended when `append` is true.
-        /// `copy`: text the host puts on the clipboard.
         public var text: String?
         public var append: Bool?
-        /// v2 `detail`: shows or hides the screen's running indicator.
         public var running: Bool?
 
         public init(type: String, id: Int? = nil, version: Int? = nil, sections: [WSection]? = nil,
@@ -66,7 +59,6 @@ public enum Wire {
         public var id: String
         public var title: String
         public var subtitle: String?
-        /// "sf:<symbol>", "file:<path>" or "text:<emoji>"
         public var icon: String?
         public var accessories: [WAccessory]?
         public var actions: [WAction]
@@ -79,7 +71,6 @@ public enum Wire {
     public struct WAction: Codable {
         public var id: String
         public var title: String
-        /// "cmd+shift+p"
         public var shortcut: String?
         public var destructive: Bool?
         public init(id: String, title: String, shortcut: String?, destructive: Bool?) {
@@ -88,7 +79,6 @@ public enum Wire {
     }
 
     public struct WAccessory: Codable {
-        /// "pill" | "text" | "keycap"
         public var type: String
         public var value: String
         public var tint: Tint?
@@ -96,10 +86,8 @@ public enum Wire {
     }
 
     public struct WOutcome: Codable {
-        /// "close" | "stay" | "push" | "pop" | "hud" | "paste"
         public var type: String
         public var value: String?
-        /// The screen to open, for `push`.
         public var view: WView?
         public init(type: String, value: String? = nil, view: WView? = nil) { self.type = type; self.value = value; self.view = view }
     }
@@ -110,7 +98,6 @@ public enum Wire {
         public var title: String
         public var icon: String?
         public var placeholder: String?
-        /// "list" | "grid:<columns>"
         public var layout: String?
         public var filters: [String]?
         public var initialText: String?
@@ -126,8 +113,6 @@ public enum Wire {
             self.detail = detail; self.running = running
         }
     }
-
-    // MARK: Conversions shared by host and SDK
 
     public static func encode(_ icon: Icon) -> String? {
         switch icon {

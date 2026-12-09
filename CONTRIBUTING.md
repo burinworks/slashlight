@@ -64,7 +64,8 @@ Attach before/after snapshots to PRs that change the UI.
 
 ## Code style
 
-- Match the surrounding code. Small types, early returns, and a doc comment on anything non-obvious.
+- Match the surrounding code. Small types, early returns, and names that say what the code does.
+- No comments. A non-obvious decision goes in an ADR; a workaround you aren't proud of goes in an issue. CI runs `scripts/lint-comments.py`: a file may not gain comments, and the few left (the SDK's doc comments, in `.comment-baseline.json`) can only go down. `/delete-comment` in Claude Code walks through removing them.
 - UI code is `@MainActor`. Don't block the main thread; extensions' `search` is `async` for a reason.
 - No new dependencies without discussing them in an issue first.
 - Add tests for pure logic (parsers, ranking, protocol encoding) in `Tests/`. We use [swift-testing](https://github.com/swiftlang/swift-testing).
