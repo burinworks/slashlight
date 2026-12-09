@@ -11,7 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The menu bar menu has **Send Feedback…** and **Report a Bug…**.
 - Finder's Get Info shows "© 2026 Alexander Ikonnikov. MIT License."
 - `scripts/dev-suite.sh`: runs the app on its own in a throwaway folder (no Keychain, hotkeys, clipboard or files of yours) and prints and captures the panel and Settings, so changes can be checked without anyone at the keyboard. `--dump` prints the panel's rows.
-- Extensions and script commands ask first. Before an extension's first run, the panel shows what it wants (network, folders, other programs) with the author's reason for each; ↵ allows, esc doesn't. An update that asks for more shows only the new lines, and the old grant stays in force until you answer.
+- Extensions and script commands ask first. Before an extension's first run, the panel shows what it wants (network, folders, other programs) with the author's reason for each; ↵ allows, esc goes back without deciding, and Don't Allow turns the extension off. An update that asks for more shows only the new lines, and the old grant stays in force until you answer.
 - Settings → Extensions shows what each extension may do ("Network · Downloads") and a **Revoke** button.
 - A network host list is enforced: an extension that lists `api.example.com` reaches only that host, through a local filtering proxy. A program that ignores the proxy gets no network at all.
 - Extensions without `background` stop when the panel closes.

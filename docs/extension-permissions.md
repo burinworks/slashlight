@@ -97,7 +97,7 @@ Rules for the screen:
 2. Below each line, the author's `why` in quotes, or "No reason given" in grey.
 3. Lines marked **high** are drawn in red.
 4. The last line always says what the extension **can't** do, so a short list reads as reassuring rather than empty.
-5. ↵ is Allow, ⎋ is Don't Allow. Don't Allow disables the extension; Settings → Extensions turns it back on and shows this screen again.
+5. ↵ is Allow. ⎋ is Back, as everywhere in the panel: nothing is decided and the screen comes back next time. Only the Don't Allow button disables the extension; Settings → Extensions turns it back on and shows this screen again.
 
 ### Wording
 
