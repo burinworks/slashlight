@@ -2,8 +2,6 @@ import AppKit
 import SlashlightKit
 import SwiftUI
 
-// MARK: 1. Welcome
-
 struct WelcomeStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onboardingStill) private var still
@@ -54,8 +52,6 @@ private struct FeatureChip: View {
             .capsuleCard()
     }
 }
-
-// MARK: 2. Hotkey
 
 struct HotkeyStep: View {
     @ObservedObject var model: OnboardingModel
@@ -145,7 +141,6 @@ private struct CustomHotkeyCard: View {
     }
 }
 
-/// Shared frame for the four hotkey choices: lifts on hover, glows when selected.
 private struct CardBody<Content: View>: View {
     let selected: Bool
     let hover: Bool
@@ -203,8 +198,6 @@ private struct SpotlightCallout: View {
     }
 }
 
-// MARK: 3. Search
-
 struct SearchStep: View {
     var body: some View {
         VStack(spacing: 24) {
@@ -215,7 +208,6 @@ struct SearchStep: View {
     }
 }
 
-/// A miniature panel that types example queries on a loop. Click a chip to jump to one.
 private struct SearchDemo: View {
     struct Scenario {
         let query: String
@@ -261,7 +253,7 @@ private struct SearchDemo: View {
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 214, maxHeight: 214, alignment: .top) // fixed, or it collapses while empty
+                .frame(maxWidth: .infinity, minHeight: 214, maxHeight: 214, alignment: .top)
                 .clipped()
             }
             .frame(width: 540)
@@ -297,7 +289,6 @@ private struct SearchDemo: View {
         }
         var i = first
         while !Task.isCancelled {
-            // Clear the old answer before switching, so the next one never flashes in early.
             withAnimation(.easeOut(duration: 0.15)) { showResults = false }
             try? await Task.sleep(nanoseconds: 200_000_000)
             index = i
@@ -430,8 +421,6 @@ private struct Caret: View {
             }
     }
 }
-
-// MARK: 4. Extensions
 
 struct ExtensionsStep: View {
     var body: some View {
@@ -567,8 +556,6 @@ private struct MiniToggleRow: View {
     }
 }
 
-// MARK: 5. Permissions
-
 struct PermissionsStep: View {
     @ObservedObject var model: OnboardingModel
 
@@ -657,8 +644,6 @@ private struct PermissionCard: View {
     }
 }
 
-// MARK: 6. Done
-
 struct DoneStep: View {
     @ObservedObject var model: OnboardingModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -703,7 +688,6 @@ struct DoneStep: View {
             guard !reduceMotion, !still else { return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             burst = true
-            // Play the hotkey on the keycaps, then again every few seconds.
             while !Task.isCancelled {
                 for i in keys.indices {
                     withAnimation(.spring(response: 0.2, dampingFraction: 0.55)) { pressed = i }
@@ -733,7 +717,6 @@ private struct Tip: View {
     }
 }
 
-/// A one-off ring of sparks behind the keycaps.
 private struct Burst: View {
     let fired: Bool
 

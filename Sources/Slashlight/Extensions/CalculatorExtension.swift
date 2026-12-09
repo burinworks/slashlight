@@ -1,18 +1,11 @@
 import AppKit
 import SlashlightKit
 
-/// Live answers while typing: arithmetic ("(3+4)*2^3", "15% of 80"), units ("5 km in mi") and currencies ("100 usd to eur").
-/// Shows nothing unless the text is clearly a calculation, so plain words and bare numbers still reach apps and files.
-/// It answers before the text is finished: "12*(3+" shows 36, "5 km" shows miles, "100 usd" your own currency.
 final class CalculatorExtension: Extension {
     struct Answer {
-        /// What ↵ copies and ⌘↵ pastes: a plain number, no grouping separators.
         var value: String
-        /// The big title: the number with its unit or currency.
         var display: String
-        /// The subtitle: what was understood.
         var expression: String
-        /// A currency conversion: ExchangeRate-API's terms ask for "Rates By Exchange Rate API" wherever the rates show.
         var usesRates = false
     }
 
@@ -26,7 +19,6 @@ final class CalculatorExtension: Extension {
 
     override var triggers: [Trigger] { [.defaultSearch] }
 
-    /// Shortcuts of this extension's item actions, listed in Settings → Hotkeys so they can be changed.
     override var hotkeys: [HotkeyAction] {
         [
          .itemAction("copy-with-unit", title: "Copy with Unit", default: Shortcut("c", [.command, .shift])),
@@ -39,7 +31,6 @@ final class CalculatorExtension: Extension {
         loadCachedRates()
     }
 
-    /// Inline only: answers appear in the search as you type; there is no Calculator screen to open.
     override func rootView() -> ListView? { nil }
 
     override func search(_ query: Query) async throws -> [Section] {
@@ -65,11 +56,8 @@ final class CalculatorExtension: Extension {
         ])]
     }
 
-    // MARK: Answers
-
     private func answer(_ raw: String) async -> Answer? {
         var text = raw.hasSuffix("=") ? String(raw.dropLast()).trimmingCharacters(in: .whitespaces) : raw
-        // "$100 to eur" reads as "100 USD to eur".
         if let first = text.first, let code = Self.currencySymbols[first],
            let end = text.dropFirst().firstIndex(where: { !($0.isNumber || $0 == "." || $0 == "," || $0 == " ") }) {
             text = text[text.index(after: text.startIndex)..<end].trimmingCharacters(in: .whitespaces) + " \(code) " + text[end...]
@@ -82,7 +70,6 @@ final class CalculatorExtension: Extension {
             return await convertCurrency(value, fromText, toText)
         }
 
-        // No target yet ("5 km", "100 usd"): metric ↔ imperial, or the user's own currency.
         if let (amountText, fromText) = Self.splitQuantity(text), var amount = MathParser(amountText), let value = amount.evaluate() {
             if let to = Self.defaultTarget(fromText), let a = Self.convertUnits(value, fromText, to) { return a }
             let from = fromText.uppercased()
@@ -95,13 +82,10 @@ final class CalculatorExtension: Extension {
         return Self.calculate(text)
     }
 
-    /// Arithmetic, including text still being typed: a dangling operator is ignored and open parentheses are closed,
-    /// so "12*(3+" already shows 36.
     static func calculate(_ text: String) -> Answer? {
         if var parser = MathParser(text), let value = parser.evaluate(), parser.isCalculation, value.isFinite {
             return Answer(value: format(value, grouping: false), display: format(value, grouping: true), expression: parser.normalized + " =")
         }
-        // Only text that already has an operator or a parenthesis: "12" or "word" stay with apps and files.
         guard let typed = MathParser(text), typed.tokens.contains(where: { if case .ident = $0 { return false }; if case .number = $0 { return false }; return true })
         else { return nil }
         var t = text.trimmingCharacters(in: .whitespaces)
@@ -113,8 +97,6 @@ final class CalculatorExtension: Extension {
         return Answer(value: format(value, grouping: false), display: format(value, grouping: true), expression: typed.normalized + " …")
     }
 
-    /// "5 km", "100 usd", "20 °C": an amount and one unit, no target yet.
-    /// A one-letter unit needs a space ("4 k"), so "4k" stays a search for apps.
     static func splitQuantity(_ text: String) -> (String, String)? {
         let pattern = "^([0-9.,]+(?:\\s*[-+*/^×÷]\\s*[0-9.,]+)*)(\\s*)([a-zA-Z°µ$€£¥][a-zA-Z°µ/²³]*(?: oz| mile| ton| meter)?)\\s*(?:to|in|into|as)?\\s*$"
         guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
@@ -126,7 +108,6 @@ final class CalculatorExtension: Extension {
         return (String(text[a]), unit)
     }
 
-    /// What a unit converts to when no target is typed: metric ↔ imperial, and the next practical unit for time and data.
     static func defaultTarget(_ fromText: String) -> String? {
         guard let from = unit(fromText) else { return nil }
         let targets: [String: String] = [
@@ -142,7 +123,6 @@ final class CalculatorExtension: Extension {
         return targets[from.symbol]
     }
 
-    /// "5 km in mi" → ("5", "km", "mi"). The amount may itself be an expression ("2*3 kg to lb").
     private static func splitConversion(_ text: String) -> (String, String, String)? {
         let unit = "[a-zA-Z°µ$€£¥][a-zA-Z°µ/²³ .]*?"
         let pattern = "^(.+?)\\s*(\(unit))\\s+(?:to|in|into|as)\\s+(\(unit))\\s*$"
@@ -183,9 +163,6 @@ final class CalculatorExtension: Extension {
                       usesRates: true)
     }
 
-    // MARK: Currency rates
-
-    /// Uses the cached rates when fresh (12 h); otherwise refreshes them, waiting only if there are none yet.
     private func ensureRates() async {
         let stale = ratesDate.map { Date().timeIntervalSince($0) > 12 * 3600 } ?? true
         guard stale else { return }
@@ -207,7 +184,6 @@ final class CalculatorExtension: Extension {
         guard let url = URL(string: "https://open.er-api.com/v6/latest/USD") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 5
-        // Offline or a bad response: keep whatever is cached and stay silent.
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let decoded = try? JSONDecoder().decode(RatesResponse.self, from: data), decoded.result == "success" else { return }
         rates = decoded.rates
@@ -223,9 +199,6 @@ final class CalculatorExtension: Extension {
 
     private static let currencySymbols: [Character: String] = ["$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₽": "RUB", "₹": "INR"]
 
-    // MARK: Formatting
-
-    /// Plain decimal notation with up to `digits` significant digits; scientific only for extreme magnitudes.
     nonisolated static func format(_ value: Double, grouping: Bool, digits: Int = 12) -> String {
         if value != 0 && (abs(value) >= 1e15 || abs(value) < 1e-9) { return String(format: "%.6g", value) }
         let f = NumberFormatter()
@@ -238,9 +211,6 @@ final class CalculatorExtension: Extension {
         return f.string(from: NSNumber(value: value == 0 ? 0 : value)) ?? "\(value)"
     }
 
-    // MARK: Units
-
-    /// Built-in units can be private subclasses, so compare by the public dimension class instead of `type(of:)`.
     private static func dimension(_ unit: Dimension) -> ObjectIdentifier? {
         let kinds: [Dimension.Type] = [UnitLength.self, UnitMass.self, UnitTemperature.self, UnitVolume.self, UnitSpeed.self,
                                        UnitDuration.self, UnitInformationStorage.self]
@@ -252,12 +222,10 @@ final class CalculatorExtension: Extension {
         if let u = caseSensitiveUnits[t] { return u }
         let lower = t.lowercased()
         if let u = units[lower] { return u }
-        // "kilometres" → "kilometre", "kgs" → "kg".
         if lower.hasSuffix("s"), let u = units[String(lower.dropLast())] { return u }
         return nil
     }
 
-    /// Bits and bytes differ only by case: "Mb" is megabits, "MB" (and "mb") megabytes.
     private static let caseSensitiveUnits: [String: Dimension] = [
         "kb": UnitInformationStorage.kilobytes, "Kb": UnitInformationStorage.kilobits, "Mb": UnitInformationStorage.megabits,
         "Gb": UnitInformationStorage.gigabits, "Tb": UnitInformationStorage.terabits,
@@ -328,15 +296,6 @@ final class CalculatorExtension: Extension {
     }()
 }
 
-/// Recursive-descent evaluator for the calculator. NSExpression raises Objective-C exceptions on malformed input;
-/// this returns nil instead.
-///
-///     expression := term (("+" | "-") term)*          a + b% means a + b% of a
-///     term       := unary (("*" | "/" | "%" | "mod") unary | "of" unary)*   "of" only after a percentage
-///     unary      := ("-" | "+") unary | power
-///     power      := postfix ("^" unary)?
-///     postfix    := primary ("%" | "!")*
-///     primary    := number [implicit ×] | "(" expression ")" | constant | function (primary | power)
 struct MathParser {
     enum Token: Equatable {
         case number(Double)
@@ -347,7 +306,6 @@ struct MathParser {
 
     private(set) var tokens: [Token] = []
     private var pos = 0
-    /// Set once a binary operator, percentage or function is used: the text is a calculation, not just a number.
     private(set) var isCalculation = false
 
     private static let constants: [String: Double] = ["pi": .pi, "π": .pi, "e": M_E, "tau": 2 * .pi]
@@ -398,14 +356,12 @@ struct MathParser {
         if tokens.isEmpty { return nil }
     }
 
-    /// The value, or nil when the text does not parse completely.
     mutating func evaluate() -> Double? {
         pos = 0
         guard let (v, _) = expression(), pos == tokens.count else { return nil }
         return v
     }
 
-    /// The tokens re-printed with typographic operators: "(3 + 4) × 2 ^ 3".
     var normalized: String {
         var out = ""
         var prev: Token?
@@ -449,8 +405,6 @@ struct MathParser {
         return out
     }
 
-    // MARK: Grammar — each returns (value, isBarePercentage)
-
     private func peek() -> Token? { pos < tokens.count ? tokens[pos] : nil }
 
     private mutating func expression() -> (Double, Bool)? {
@@ -459,7 +413,6 @@ struct MathParser {
             pos += 1
             isCalculation = true
             guard let (rhs, rhsPct) = term() else { return nil }
-            // 100 + 10% = 110, like a desk calculator.
             let delta = rhsPct ? value * rhs : rhs
             value = o == "+" ? value + delta : value - delta
             pct = false
@@ -515,7 +468,6 @@ struct MathParser {
         var pct = false
         while case .op(let o) = peek(), o == "%" || o == "!" {
             if o == "%" {
-                // "10 % 3" is modulo; "15%", "15% of 80", "(15%)" are percentages.
                 let next = pos + 1 < tokens.count ? tokens[pos + 1] : nil
                 switch next {
                 case .number?, .lparen?: return (value, pct)
@@ -540,7 +492,6 @@ struct MathParser {
         pos += 1
         switch t {
         case .number(let v):
-            // Implicit multiplication: "2pi", "3(4+1)".
             switch peek() {
             case .lparen?: isCalculation = true; return primary().map { v * $0 }
             case .ident(let s)? where Self.constants[s] != nil || Self.functions[s] != nil:

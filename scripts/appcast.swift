@@ -1,7 +1,3 @@
-// Adds one release to a Sparkle appcast, creating the file if needed. Run by .github/workflows/release.yml.
-// Usage: swift scripts/appcast.swift <appcast.xml> <tag> <build-number> <download-url> "<sign_update output>" [channel]
-// <sign_update output> is the `sparkle:edSignature="…" length="…"` line printed by Sparkle's sign_update.
-// Stable items have no channel; beta items get <sparkle:channel>beta</sparkle:channel>. An item with the same tag is replaced.
 import Foundation
 
 let args = CommandLine.arguments
@@ -72,7 +68,6 @@ for (key, value) in [("url", url), ("type", "application/octet-stream"),
 }
 item.addChild(enclosure)
 
-// Newest first, after the channel's own title/link/description.
 let firstItem = feed.children?.firstIndex { $0.name == "item" } ?? feed.childCount
 feed.insertChild(item, at: firstItem)
 

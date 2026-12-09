@@ -4,11 +4,8 @@ import Foundation
 import Testing
 @testable import Slashlight
 
-/// Each test runs a real program under the sandbox the host would build and checks that what a malicious
-/// extension tries first fails, and that what its permissions grant still works.
 @Suite("Extension sandbox", .serialized)
-struct SandboxTests {
-    /// A folder in the home folder, like ~/Documents, that the extension wasn't given.
+final class SandboxTests {
     private let homeFolder: URL
     private let secret: URL
 
@@ -20,6 +17,8 @@ struct SandboxTests {
     }
 
     private func cleanUp() { try? FileManager.default.removeItem(at: homeFolder) }
+
+    deinit { cleanUp() }
 
     private func run(_ permissions: ExtensionPermissions = ExtensionPermissions(), _ path: String, _ args: [String]) throws -> (status: Int32, output: String) {
         let folders = Sandbox.folders(extensionID: "sandbox-test")
@@ -36,8 +35,6 @@ struct SandboxTests {
         p.subprocesses = true
         return try run(p, "/bin/sh", ["-c", script])
     }
-
-    // MARK: Files
 
     @Test func cantReadTheHomeFolder() throws {
         defer { cleanUp() }
@@ -57,6 +54,70 @@ struct SandboxTests {
         #expect(try String(contentsOf: secret, encoding: .utf8) == "top secret")
     }
 
+    @Test func rawSocketBypassFails() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        #expect(try run(p, "/usr/bin/nc", ["-z", "-w", "2", "1.1.1.1", "443"]).status != 0)
+    }
+
+    @Test func hostListCantListen() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        let sandbox = Sandbox(permissions: p, dataFolder: folders.data, tempFolder: folders.temp)
+        let port = Int.random(in: 40000...60000)
+        let process = try ExtensionProcess(executable: URL(fileURLWithPath: "/usr/bin/nc"), arguments: ["-l", "127.0.0.1", "\(port)"],
+                                           directory: URL(fileURLWithPath: "/"), extensionID: "sandbox-test", sandbox: sandbox, pipeStdin: false)
+        let exited = DispatchSemaphore(value: 0)
+        process.onExit { _ in exited.signal() }
+        let listening = exited.wait(timeout: .now() + 1.5) == .timedOut
+        process.terminate()
+        #expect(!listening, "the extension could accept connections")
+    }
+
+    @Test func proxyFailureMeansNoNetwork() {
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        let closed = Sandbox(permissions: p, dataFolder: folders.data, tempFolder: folders.temp)
+        #expect(closed.profile.contains("(deny network*)"))
+        var open = closed
+        open.proxyPort = 4321
+        #expect(open.profile.contains("localhost:4321"))
+    }
+
+    @Test func hostListGetsProxyEnvironment() throws {
+        defer { cleanUp() }
+        var p = ExtensionPermissions()
+        p.network = .hosts(["x.example"])
+        let env = try run(p, "/usr/bin/env", []).output
+        #expect(env.contains("HTTPS_PROXY=http://127.0.0.1:"))
+        #expect(env.contains("http_proxy=http://127.0.0.1:"))
+        #expect(!env.contains("NO_PROXY"))
+    }
+
+    @Test func ownFolderIsReadOnly() throws {
+        defer { cleanUp() }
+        let own = homeFolder.appendingPathComponent("own", isDirectory: true)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try "code".write(to: own.appendingPathComponent("main.sh"), atomically: true, encoding: .utf8)
+        let folders = Sandbox.folders(extensionID: "sandbox-test")
+        var p = ExtensionPermissions()
+        p.subprocesses = true
+        let sandbox = Sandbox(permissions: p, ownFolder: own, dataFolder: folders.data, tempFolder: folders.temp)
+        sandbox.prepare()
+        let process = try ExtensionProcess(executable: URL(fileURLWithPath: "/bin/sh"),
+                                           arguments: ["-c", "cat '\(own.path)/main.sh' && echo x > '\(own.path)/x'; echo ok > '\(folders.data.path)/ok'"],
+                                           directory: own, extensionID: "sandbox-test", sandbox: sandbox, pipeStdin: false)
+        let out = String(decoding: process.stdout?.readDataToEndOfFile() ?? Data(), as: UTF8.self)
+        _ = process.waitUntilExit()
+        #expect(out.contains("code"))
+        #expect(!FileManager.default.fileExists(atPath: own.appendingPathComponent("x").path))
+        #expect(FileManager.default.fileExists(atPath: folders.data.appendingPathComponent("ok").path))
+    }
+
     @Test func writesWhereItWasGiven() throws {
         defer { cleanUp() }
         var p = ExtensionPermissions()
@@ -67,7 +128,6 @@ struct SandboxTests {
     }
 
     @Test func cantChangeProgramsOutsideHome() throws {
-        // /usr/local and /opt/homebrew belong to the user, so only the sandbox stops an extension replacing `git`.
         let r = try sh(.init(), "echo x > /usr/local/.slashlight-sandbox-test || echo x > /opt/homebrew/.slashlight-sandbox-test; echo $?")
         #expect(!FileManager.default.fileExists(atPath: "/usr/local/.slashlight-sandbox-test"))
         #expect(!FileManager.default.fileExists(atPath: "/opt/homebrew/.slashlight-sandbox-test"))
@@ -76,7 +136,6 @@ struct SandboxTests {
 
     @Test func neverReachesSecretsEvenInsideAGrantedFolder() throws {
         defer { cleanUp() }
-        // Granting ~/.config must not grant ~/.config/gh: the never-allowed rule has to come later and win.
         var p = ExtensionPermissions()
         p.read = [ExtensionPermissions.home.appendingPathComponent(".config")]
         let profile = Sandbox(permissions: p, dataFolder: homeFolder, tempFolder: homeFolder).profile
@@ -88,7 +147,6 @@ struct SandboxTests {
     @Test func hasItsOwnDataAndTempFolders() throws {
         let r = try sh(.init(), "echo ok > \"$TMPDIR/t\" && cat \"$TMPDIR/t\" && echo ok > \"$SLASHLIGHT_DATA_DIR/d\" && cat \"$SLASHLIGHT_DATA_DIR/d\"")
         #expect(r.output == "ok\nok\n", "\(r.output)")
-        // Slashlight's own temp folder is someone else's.
         let ours = NSTemporaryDirectory() + "slashlight-sandbox-\(UUID().uuidString).txt"
         try "ours".write(toFile: ours, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: ours) }
@@ -101,9 +159,6 @@ struct SandboxTests {
         #expect(try run(.init(), "/bin/cat", [settings.path]).status != 0)
     }
 
-    // MARK: Network
-
-    /// A listening socket on 127.0.0.1, so the test needs no internet.
     private func listener() throws -> (fd: Int32, port: UInt16) {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         var addr = sockaddr_in()
@@ -131,17 +186,13 @@ struct SandboxTests {
         #expect(try sh(p, check).status == 0)
     }
 
-    // MARK: Programs and services
-
     @Test func startsNoProgramsUnlessGranted() throws {
-        // "; true" so sh has to fork: a lone last command is exec()d in place.
         let denied = try run(.init(), "/bin/sh", ["-c", "/bin/echo child; true"])
         #expect(!denied.output.contains("child\n"))
         #expect(try sh(.init(), "/bin/echo child").output == "child\n")
     }
 
     @Test func cantReadTheClipboard() throws {
-        // The font pasteboard, so the test leaves what you copied alone.
         let board = NSPasteboard(name: .font)
         board.clearContents()
         board.setString("clipboard-secret", forType: .string)
@@ -151,7 +202,6 @@ struct SandboxTests {
     }
 
     @Test func cantOpenAppsUnlessGranted() throws {
-        // An app opened this way would run outside the sandbox.
         let r = try sh(.init(), "/usr/bin/open -g -j /System/Applications/Calculator.app")
         #expect(r.status != 0)
         if r.status == 0 { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").forEach { $0.terminate() } }
@@ -175,8 +225,6 @@ struct SandboxTests {
         cleanUp()
     }
 
-    /// Runs under our responsibility (granted ~/Documents), so only the profile stands between it and whatever
-    /// Accessibility and Screen Recording access the test runner has. Skipped where python3 isn't installed.
     @Test func cantUseSlashlightsAccessibilityOrScreen() throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/python3"),
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
@@ -213,7 +261,6 @@ struct SandboxTests {
         let out = String(decoding: proc.stdout?.readDataToEndOfFile() ?? Data(), as: UTF8.self)
         _ = proc.waitUntilExit()
         #expect(out.contains("ax False windows False image False"), "\(out)")
-        // Without the sandbox the same probe reaches Finder's windows whenever the test runner may.
         if ProcessInfo.processInfo.environment["SLASHLIGHT_PROBE_CONTROL"] != nil {
             let plain = Process()
             plain.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -225,8 +272,6 @@ struct SandboxTests {
             print("PROBE control:", String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
         }
     }
-
-    // MARK: Manifests and headers
 
     @Test func foldersThatCantBeGranted() throws {
         for bad in ["~", "~/", "~/.ssh", "~/.ssh/keys", "~/Library", "~/Library/Keychains", "~/Doc*", "/etc", "~/Documents/../.ssh", "Documents"] {
@@ -265,7 +310,7 @@ struct SandboxTests {
         #expect(throws: (any Error).self) { try ExternalExtension(file: searchy, directory: dir) }
         let allowed = try manifest(#"{"id":"x","title":"X","triggers":["default"],"exec":["./x"],"permissions":{"defaultSearch":true,"network":"any"}}"#)
         let ext = try ExternalExtension(file: allowed, directory: dir)
-        #expect(ext.granted.network == .any && ext.granted.defaultSearch)
+        #expect(ext.requested.network == .any && ext.requested.defaultSearch)
         let clash = try manifest(#"{"id":"clipboard","title":"X","triggers":[],"exec":["./x"]}"#)
         #expect(throws: (any Error).self) { try ExternalExtension(file: clash, directory: dir, reservedIDs: ["clipboard"]) }
         let sneaky = try manifest(#"{"id":"../settings","title":"X","triggers":[],"exec":["./x"]}"#)

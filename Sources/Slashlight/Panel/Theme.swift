@@ -2,13 +2,11 @@ import AppKit
 import SwiftUI
 import SlashlightKit
 
-/// Design tokens from the visual-design note. Every color has a light and a dark value.
 enum Theme {
     static let panel = dynamic(light: 0xFFFFFF, dark: 0x1E1E20)
     static let footer = dynamic(light: 0xFAFAFA, dark: 0x19191B)
     static let text = dynamic(light: 0x1A1A1A, dark: 0xF2F2F3)
     static let secondary = dynamic(light: 0x8A8A8A, dark: 0x8E8E93)
-    // Tints, not solid colors, so they read on the see-through background in both themes.
     static let selection = tint(light: 0.07, dark: 0.09)
     static let tile = tint(light: 0.05, dark: 0.07)
     static let divider = tint(light: 0.08, dark: 0.08)
@@ -31,7 +29,6 @@ enum Theme {
     static let radius: CGFloat = 16
     static let maxListHeight: CGFloat = 430
 
-    /// Black at `light` opacity in the light theme, white at `dark` opacity in the dark one.
     private static func tint(light: CGFloat, dark: CGFloat) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -54,20 +51,15 @@ extension NSColor {
     }
 }
 
-/// The panel's background settings, published so the open panel follows the Settings window live.
 @MainActor
 final class PanelStyle: ObservableObject {
     static let shared = PanelStyle()
-    /// 0.5 (see-through) to 1 (solid).
     @Published var opacity: Double = 0.85
-    /// Blur what is behind the panel. Without it, a see-through panel shows the desktop sharp.
     @Published var blur = true
 }
 
-/// Blurred desktop with the theme's panel color on top, at the chosen opacity.
 struct PanelBackground: View {
     @ObservedObject var style: PanelStyle
-    /// `.withinWindow` blurs the window's own content; used by the preview in Settings.
     var blending: NSVisualEffectView.BlendingMode = .behindWindow
 
     var body: some View {
@@ -85,14 +77,13 @@ struct VisualEffect: NSViewRepresentable {
         let v = NSVisualEffectView()
         v.material = .hudWindow
         v.blendingMode = blending
-        v.state = .active // the panel never becomes the active app's main window
+        v.state = .active
         return v
     }
 
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.blendingMode = blending }
 }
 
-/// Finder icons are slow-ish to look up; cache them by path.
 @MainActor
 enum IconCache {
     private static var cache: [String: NSImage] = [:]

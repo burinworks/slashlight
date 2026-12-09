@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The Updates section of Settings → General.
 struct UpdateSettings: View {
     @ObservedObject var model: SettingsModel
 
