@@ -86,7 +86,7 @@ do {
         defer { try? FileManager.default.removeItem(at: temp) }
         run("/usr/bin/ditto", ["-x", "-k", url(args[1]).path, temp.path])
         let v = try ManifestValidator.validate(directory: temp, reservedIDs: CatalogRules.builtInIDs)
-        print("**\(v.manifest.title)** (`\(v.manifest.id)`)\n")
+        print("**\(Markdown.escape(v.manifest.title))** (\(Markdown.escape(v.manifest.id)))\n")
         print(PermissionMarkdown.list(v.permissions.lines.map(\.text)))
     case ("diff", 3):
         let result = try CatalogDiff.diff(old: args[1] == "-" ? nil : url(args[1]), new: url(args[2]))

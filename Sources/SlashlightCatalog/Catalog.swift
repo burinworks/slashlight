@@ -48,6 +48,8 @@ public struct ExtensionMeta: Codable, Equatable {
         do { meta = try JSONDecoder().decode(ExtensionMeta.self, from: data) } catch let e as ManifestError { throw e } catch {
             throw ManifestError("catalog.json can't be read: \(error.localizedDescription)")
         }
+        try TextRules.check(meta.author, "author", max: 80)
+        if let min = meta.minAppVersion, SemVer(min) == nil { throw ManifestError("catalog.json: minAppVersion \"\(min)\" isn't x.y.z") }
         guard SemVer(meta.version) != nil else { throw ManifestError("catalog.json: version \"\(meta.version)\" isn't x.y.z") }
         return meta
     }
@@ -84,6 +86,47 @@ public struct CatalogEntry: Codable, Equatable {
         self.permissions = permissions
         self.why = why
         self.minAppVersion = minAppVersion
+    }
+}
+
+extension CatalogEntry {
+    public func problem(artifactHosts: Set<String>) -> String? {
+        guard ManifestValidator.isValidID(id) else { return "bad id" }
+        guard SemVer(version) != nil, SemVer(minAppVersion) != nil else { return "bad version" }
+        guard sha256.count == 64, sha256.allSatisfy({ "0123456789abcdef".contains($0) }), size > 0 else { return "bad hash" }
+        guard artifact.scheme == "https", let host = artifact.host, artifactHosts.contains(host) else { return "artifact isn't on an allowed https host" }
+        guard source.scheme == "https", source.host == "github.com", source.path.hasPrefix("/\(CatalogRules.repo)/") else {
+            return "source isn't in the catalog repo"
+        }
+        do {
+            try TextRules.check(title, "title", max: 80)
+            try TextRules.check(summary, "summary", max: 200)
+            try TextRules.check(author, "author", max: 80)
+            for (key, reason) in why {
+                try TextRules.check(key, "why", max: 40)
+                try TextRules.check(reason, "why", max: 500)
+            }
+            _ = try ExtensionPermissions(permissions)
+        } catch { return error.localizedDescription }
+        return nil
+    }
+}
+
+public enum Markdown {
+    public static func escape(_ text: String) -> String {
+        var out = ""
+        for ch in text {
+            switch ch {
+            case "\n", "\r", "\r\n", "\t": out += " "
+            case "<": out += "&lt;"
+            case ">": out += "&gt;"
+            case "&": out += "&amp;"
+            case "@": out += "&#64;"
+            case "\\", "`", "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "-", "!", "|", "~", ".", ":": out += "\\" + String(ch)
+            default: out.append(ch)
+            }
+        }
+        return out
     }
 }
 
@@ -132,7 +175,10 @@ public enum CatalogRules {
     ]
     public static let maxFileSize = 1024 * 1024
     public static let maxFolderSize = 5 * 1024 * 1024
-    public static let compiledExtensions: Set<String> = ["dylib", "zip", "a", "o", "so", "app", "framework", "bundle", "xcframework"]
+    public static let compiledExtensions: Set<String> = [
+        "dylib", "zip", "a", "o", "so", "app", "framework", "bundle", "xcframework", "node", "pyc", "pyo", "wasm", "exe", "dll",
+        "class", "jar", "whl", "egg", "tar", "gz", "tgz", "xz", "bz2", "7z", "rar", "dmg", "pkg",
+    ]
     public static let skipped: Set<String> = [".DS_Store", ".build", ".git", ".swiftpm"]
 
     public static func source(commit: String, id: String) -> URL {

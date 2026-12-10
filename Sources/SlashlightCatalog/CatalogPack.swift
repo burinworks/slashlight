@@ -102,7 +102,13 @@ public enum CatalogPack {
         return body
     }
 
-    public static func listing(_ zip: Data) throws -> [(name: String, mode: UInt32)] {
+    public struct Listed: Equatable {
+        public let name: String
+        public let mode: UInt32
+        public let size: Int
+    }
+
+    public static func listing(_ zip: Data) throws -> [Listed] {
         let bytes = [UInt8](zip)
         func u16(_ i: Int) -> Int { Int(bytes[i]) | Int(bytes[i + 1]) << 8 }
         func u32(_ i: Int) -> Int { u16(i) | u16(i + 2) << 16 }
@@ -112,14 +118,20 @@ public enum CatalogPack {
         while end >= max(0, bytes.count - 22 - 65535), u32(end) != 0x06054b50 { end -= 1 }
         guard end >= 0, u32(end) == 0x06054b50 else { throw bad }
         let count = u16(end + 10)
+        guard u16(end + 8) == count, u16(end + 4) == 0, u16(end + 6) == 0 else { throw bad }
         var at = u32(end + 16)
-        var out: [(String, UInt32)] = []
+        var out: [Listed] = []
         for _ in 0..<count {
             guard at + 46 <= bytes.count, u32(at) == 0x02014b50 else { throw bad }
             let nameLength = u16(at + 28), extra = u16(at + 30), comment = u16(at + 32)
             guard at + 46 + nameLength <= bytes.count else { throw bad }
             let name = String(decoding: bytes[(at + 46)..<(at + 46 + nameLength)], as: UTF8.self)
-            out.append((name, UInt32(u32(at + 38)) >> 16))
+            let local = u32(at + 42)
+            guard local + 30 <= bytes.count, u32(local) == 0x04034b50 else { throw bad }
+            let localNameLength = u16(local + 26)
+            guard local + 30 + localNameLength <= bytes.count,
+                  Array(bytes[(local + 30)..<(local + 30 + localNameLength)]) == Array(bytes[(at + 46)..<(at + 46 + nameLength)]) else { throw bad }
+            out.append(Listed(name: name, mode: UInt32(u32(at + 38)) >> 16, size: u32(at + 24)))
             at += 46 + nameLength + extra + comment
         }
         return out

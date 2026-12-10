@@ -30,6 +30,7 @@ public struct ExtensionPermissions: Equatable, Codable {
 
     public static func folder(_ raw: String) throws -> URL {
         let text = raw.trimmingCharacters(in: .whitespaces)
+        guard TextRules.isPlain(raw) else { throw Invalid("\(raw.debugDescription): remove line breaks and invisible or direction-changing characters") }
         guard !text.contains("*"), !text.contains("?") else { throw Invalid("\(raw): wildcards aren't allowed; name the folder") }
         let expanded = (text as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else { throw Invalid("\(raw): use a path starting with ~/") }
@@ -120,9 +121,12 @@ public struct ExtensionPermissions: Equatable, Codable {
     public static func host(_ raw: String) throws -> String {
         let h = raw.trimmingCharacters(in: .whitespaces).lowercased()
         let bare = h.hasPrefix("*.") ? String(h.dropFirst(2)) : h
-        let ok = !bare.isEmpty && bare.contains(".") && !bare.contains("*")
-            && bare.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
-        guard ok else { throw Invalid("network: \(raw) isn't a host name") }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-")
+        let labels = bare.split(separator: ".", omittingEmptySubsequences: false)
+        let ok = bare.count <= 253 && labels.count >= 2
+            && labels.allSatisfy { l in (1...63).contains(l.count) && l.allSatisfy(allowed.contains) && l.first != "-" && l.last != "-" }
+            && labels.last!.allSatisfy(\.isLetter)
+        guard ok else { throw Invalid("network: \(raw.debugDescription) isn't a host name (use plain ASCII like api.example.com)") }
         return h
     }
 

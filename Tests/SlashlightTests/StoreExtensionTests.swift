@@ -14,6 +14,7 @@ final class StoreExtensionTests {
     lazy var installer = CatalogInstaller(extensions: f.root.appendingPathComponent("Extensions"), data: f.root.appendingPathComponent("ExtensionData"),
                                           receipts: f.root.appendingPathComponent("catalog/installed.json"), approvals: approvals,
                                           client: client, session: StubProtocol.session, reservedIDs: [],
+                                          sandboxTemp: f.root.appendingPathComponent("SandboxTemp"),
                                           isDisabled: { [unowned self] in self.disabled.contains($0) }, reload: {})
     lazy var store = StoreExtension(client: client, installer: installer, open: { _ in .stay })
 

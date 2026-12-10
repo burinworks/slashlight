@@ -40,6 +40,32 @@ final class CatalogClientTests {
         #expect(c.lastError == "Couldn't refresh")
     }
 
+    @Test func captivePortalSaysCouldntRefresh() async throws {
+        try f.publish([f.entry(id: "hello", zip: f.zip(id: "hello"))])
+        StubProtocol.set(URL(string: "\(f.host)/index.json.sig")!, Data("<html>Log in to Wi-Fi</html>".utf8))
+        let c = f.client()
+        await c.refresh(force: true)
+        #expect(c.lastError == "Couldn't refresh")
+    }
+
+    @Test func malformedEntriesAreDropped() async throws {
+        let good = f.entry(id: "hello", zip: f.zip(id: "hello"))
+        var http = f.entry(id: "plain", zip: f.zip(id: "plain"))
+        http.artifact = URL(string: "http://github.com/x.zip")!
+        var elsewhere = f.entry(id: "other", zip: f.zip(id: "other"))
+        elsewhere.source = URL(string: "https://evil.example/x")!
+        var spoof = f.entry(id: "spoof", zip: f.zip(id: "spoof"))
+        spoof.title = "Safe\u{202E}"
+        var badHash = f.entry(id: "hash", zip: f.zip(id: "hash"))
+        badHash.sha256 = "zz"
+        var badID = f.entry(id: "bad", zip: f.zip(id: "bad"))
+        badID.id = "../bad"
+        try f.publish([good, http, elsewhere, spoof, badHash, badID, good])
+        let c = f.client(artifactHosts: [URL(string: f.host)!.host!, "github.com"])
+        await c.refresh(force: true)
+        #expect(c.index?.entries.map(\.id) == ["hello"])
+    }
+
     @Test func offlineWithNoCache() async {
         let c = f.client()
         await c.refresh(force: true)

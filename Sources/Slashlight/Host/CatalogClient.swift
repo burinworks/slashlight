@@ -15,7 +15,10 @@ final class CatalogClient {
     private(set) var index: CatalogIndex?
     private(set) var lastError: String?
 
-    init(indexURL: URL, publicKey: String, cache: URL, session: URLSession = .shared) {
+    let artifactHosts: Set<String>
+
+    init(indexURL: URL, publicKey: String, cache: URL, session: URLSession = .shared, artifactHosts: Set<String> = ["github.com"]) {
+        self.artifactHosts = artifactHosts
         self.indexURL = indexURL
         self.publicKey = publicKey
         self.cache = cache
@@ -30,8 +33,20 @@ final class CatalogClient {
     private var sigURL: URL { indexURL.deletingLastPathComponent().appendingPathComponent("index.json.sig") }
 
     private func verified(_ data: Data, signature: String) -> CatalogIndex? {
-        guard CatalogSigning.verify(data, signature: signature, publicKey: publicKey) else { return nil }
-        return try? CatalogIndex.decoder.decode(CatalogIndex.self, from: data)
+        guard CatalogSigning.verify(data, signature: signature, publicKey: publicKey),
+              let index = try? CatalogIndex.decoder.decode(CatalogIndex.self, from: data) else { return nil }
+        return cleaned(index)
+    }
+
+    private func cleaned(_ index: CatalogIndex) -> CatalogIndex {
+        var seen = Set<String>()
+        var out = index
+        out.entries = index.entries.filter { e in
+            guard e.problem(artifactHosts: artifactHosts) == nil, !seen.contains(e.id) else { return false }
+            seen.insert(e.id)
+            return true
+        }
+        return out
     }
 
     private func fetch(_ url: URL) async -> Data? {
@@ -54,6 +69,10 @@ final class CatalogClient {
             return
         }
         let signature = String(decoding: sigData, as: UTF8.self)
+        guard Data(base64Encoded: signature.trimmingCharacters(in: .whitespacesAndNewlines)) != nil else {
+            lastError = "Couldn't refresh"
+            return
+        }
         guard CatalogSigning.verify(data, signature: signature, publicKey: publicKey) else {
             lastError = "Couldn't verify the catalog"
             return
@@ -66,7 +85,7 @@ final class CatalogClient {
             lastError = "Couldn't verify the catalog"
             return
         }
-        index = fresh
+        index = cleaned(fresh)
         lastError = nil
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try? data.write(to: cache.appendingPathComponent("index.json"), options: .atomic)

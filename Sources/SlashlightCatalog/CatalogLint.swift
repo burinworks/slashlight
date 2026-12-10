@@ -3,7 +3,10 @@ import SlashlightManifest
 
 public enum CatalogLint {
     static let machOMagics: Set<[UInt8]> = [[0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xce, 0xfa, 0xed, 0xfe],
-                                             [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0xbe, 0xba, 0xfe, 0xca]]
+                                             [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0xbe, 0xba, 0xfe, 0xca],
+                                             [0xca, 0xfe, 0xba, 0xbf], [0xbf, 0xba, 0xfe, 0xca], [0x7f, 0x45, 0x4c, 0x46],
+                                             [0x00, 0x61, 0x73, 0x6d]]
+    static let peMagic: [UInt8] = [0x4d, 0x5a]
 
     public static func manifest(_ folder: URL) throws -> FileManifest {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")) else {
@@ -46,7 +49,8 @@ public enum CatalogLint {
             for f in try CatalogRules.files(in: folder) {
                 let data = try Data(contentsOf: f.url)
                 total += data.count
-                if CatalogRules.compiledExtensions.contains(f.url.pathExtension.lowercased()) || machOMagics.contains(Array(data.prefix(4))) {
+                if CatalogRules.compiledExtensions.contains(f.url.pathExtension.lowercased()) || machOMagics.contains(Array(data.prefix(4)))
+                    || Array(data.prefix(2)) == peMagic {
                     problems.append("\(f.path): compiled files aren't accepted")
                 }
                 if data.count > CatalogRules.maxFileSize { problems.append("\(f.path): files over 1 MB aren't accepted") }
@@ -63,7 +67,7 @@ public enum PermissionMarkdown {
     }
 
     public static func list(_ lines: [String], why: [String: String] = [:]) -> String {
-        lines.isEmpty ? "- No access" : lines.map { "- \($0)" }.joined(separator: "\n")
+        lines.isEmpty ? "- No access" : lines.map { "- \(Markdown.escape($0))" }.joined(separator: "\n")
     }
 }
 
@@ -95,14 +99,14 @@ public enum CatalogDiff {
         let removed = oldLines.filter { !newLines.contains($0) }
         var md = heading + "\n\n**Permissions**\n\n" + PermissionMarkdown.list(newLines)
         for line in newLines {
-            if let key = whyKey(line), let reason = newFile.why?[key] { md += "\n  - why: \(reason)" }
+            if let key = whyKey(line), let reason = newFile.why?[key] { md += "\n  - why: \(Markdown.escape(reason))" }
         }
         if !added.isEmpty || !removed.isEmpty {
-            md += "\n\n**Permission changes**\n\n```diff\n" + (added.map { "+ \($0)" } + removed.map { "- \($0)" }).joined(separator: "\n") + "\n```"
+            md += "\n\n**Permission changes**\n\n```diff\n" + (added.map { "+ \($0.replacingOccurrences(of: "`", with: "'"))" } + removed.map { "- \($0.replacingOccurrences(of: "`", with: "'"))" }).joined(separator: "\n") + "\n```"
         } else if old != nil {
             md += "\n\nNo permission changes."
         }
-        if !errors.isEmpty { md += "\n\n" + errors.map { "❌ \($0)" }.joined(separator: "\n") }
+        if !errors.isEmpty { md += "\n\n" + errors.map { "❌ \(Markdown.escape($0))" }.joined(separator: "\n") }
         return Result(markdown: md, errors: errors)
     }
 

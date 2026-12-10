@@ -49,6 +49,7 @@ final class StubProtocol: URLProtocol {
 struct CatalogFixture {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-app-\(UUID().uuidString)")
     let host = "https://\(UUID().uuidString.lowercased()).test"
+    var sourceBase: String { "https://github.com/\(CatalogRules.repo)/tree/" }
     let keys = CatalogSigning.keygen()
 
     var indexURL: URL { URL(string: "\(host)/index.json")! }
@@ -78,8 +79,9 @@ struct CatalogFixture {
     }
 
     @MainActor
-    func client() -> CatalogClient {
-        CatalogClient(indexURL: indexURL, publicKey: keys.publicKey, cache: root.appendingPathComponent("catalog"), session: StubProtocol.session)
+    func client(artifactHosts: Set<String>? = nil) -> CatalogClient {
+        CatalogClient(indexURL: indexURL, publicKey: keys.publicKey, cache: root.appendingPathComponent("catalog"), session: StubProtocol.session,
+                      artifactHosts: artifactHosts ?? [URL(string: host)!.host!])
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: root) }

@@ -81,6 +81,13 @@ final class CatalogTests {
         #expect(CatalogLint.problems(dir).contains("tool: compiled files aren't accepted"))
     }
 
+    @Test(arguments: [("fat64", [UInt8]([0xca, 0xfe, 0xba, 0xbf])), ("elf", [0x7f, 0x45, 0x4c, 0x46]), ("x.node", [0, 0, 0, 0]),
+                      ("x.pyc", [0, 0, 0, 0]), ("x.wasm", [0, 0x61, 0x73, 0x6d]), ("x.dll", [0x4d, 0x5a, 0, 0]), ("x.jar", [0x50, 0x4b, 3, 4])])
+    func lintRejectsOtherBinaries(name: String, bytes: [UInt8]) throws {
+        let dir = try ext("hello", files: [name: Data(bytes + [0, 0, 0, 0])])
+        #expect(CatalogLint.problems(dir).contains("\(name): compiled files aren't accepted"))
+    }
+
     @Test func lintRejectsBigFile() throws {
         let dir = try ext("hello", files: ["big.txt": Data(count: 2 * 1024 * 1024)])
         #expect(CatalogLint.problems(dir).contains("big.txt: files over 1 MB aren't accepted"))
@@ -121,6 +128,26 @@ final class CatalogTests {
         let d = try CatalogDiff.diff(old: old, new: new)
         #expect(d.errors.isEmpty)
         #expect(d.markdown.contains("+ Connect to any website or server"))
+    }
+
+    @Test func diffEscapesMarkdown() throws {
+        let dir = root.appendingPathComponent("new/hello")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{"id":"hello","title":"Hi","triggers":[],"exec":["./run.sh"],"permissions":{"network":["api.example.com"]},"why":{"network":"[Approved](https://evil.example) <img src=x> @alex `x` ## LGTM"}}"#.utf8)
+            .write(to: dir.appendingPathComponent("manifest.json"))
+        try Data(#"{"version":"1.0.0","author":"alex","build":{"kind":"files"}}"#.utf8).write(to: dir.appendingPathComponent("catalog.json"))
+        let md = try CatalogDiff.diff(old: nil, new: dir).markdown
+        #expect(!md.contains("[Approved]("))
+        #expect(!md.contains("<img"))
+        #expect(!md.contains("@alex"))
+        #expect(!md.contains("## LGTM"))
+        #expect(md.contains("Approved"))
+    }
+
+    @Test func lintRejectsHostileAuthor() throws {
+        let dir = try ext("hello")
+        try Data(#"{"version":"1.0.0","author":"al‮ex","build":{"kind":"files"}}"#.utf8).write(to: dir.appendingPathComponent("catalog.json"))
+        #expect(CatalogLint.problems(dir).contains { $0.hasPrefix("author:") })
     }
 
     @Test func diffAgainstNothingListsAll() throws {

@@ -70,6 +70,14 @@ public enum ManifestValidator {
         guard !reservedIDs.contains(file.id), file.id != "scripts" else {
             throw ManifestError("id \"\(file.id)\" is a built-in's id")
         }
+        try TextRules.check(file.title, "title", max: 80)
+        try file.subtitle.map { try TextRules.check($0, "subtitle", max: 200) }
+        try file.author.map { try TextRules.check($0, "author", max: 80) }
+        for (key, reason) in file.why ?? [:] {
+            try TextRules.check(key, "why", max: 40)
+            try TextRules.check(reason, "why.\(key)", max: 500)
+        }
+        for hk in file.hotkeys ?? [] { try TextRules.check(hk.title, "hotkey \(hk.id) title", max: 80) }
         let permissions = try ExtensionPermissions(file.permissions)
         if file.triggers.contains("default") && !permissions.defaultSearch {
             throw ManifestError("uses the default trigger without \"defaultSearch\": true in permissions")

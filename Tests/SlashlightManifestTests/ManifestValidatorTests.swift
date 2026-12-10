@@ -49,6 +49,40 @@ final class ManifestValidatorTests {
         #expect(message { _ = try ManifestValidator.validate(directory: dir, reservedIDs: []) } == "exec \"./gone\" must be a file inside the extension's folder")
     }
 
+    @Test(arguments: ["~/../.ssh", "~root/Documents", "$HOME/Documents", "~/./Library/Keychains", "Documents", "~/Documents/\nx",
+                      "~/Docu\u{202E}stnem", "~/Docs\u{200B}", "~", "~/*", "/etc"])
+    func hostileFoldersRefused(path: String) {
+        #expect(throws: ExtensionPermissions.Invalid.self) { try ExtensionPermissions.folder(path) }
+    }
+
+    @Test(arguments: ["\u{0430}pple.com", "evil.com/path", "user@evil.com", "evil.com:22", "*.com.", "-evil.com", "evil..com", "localhost",
+                      "evil.com\u{202E}", "a b.com"])
+    func hostileHostsRefused(host: String) {
+        #expect(throws: ExtensionPermissions.Invalid.self) { try ExtensionPermissions.host(host) }
+    }
+
+    @Test func plainHostsPass() throws {
+        #expect(try ExtensionPermissions.host("API.Example.com") == "api.example.com")
+        #expect(try ExtensionPermissions.host("*.example.com") == "*.example.com")
+    }
+
+    @Test(arguments: [#""title":"Hel\u202Elo""#, #""title":"Hel\nlo""#, #""title":"Hi","subtitle":"a\u200Bb""#,
+                      #""title":"Hi","why":{"network":"x\u2066y"}"#])
+    func hostileTextRefused(fields: String) throws {
+        let dir = try folder(#"{"id":"t",\#(fields),"triggers":[],"exec":["/usr/bin/true"]}"#)
+        #expect(throws: (any Error).self) { try ManifestValidator.validate(directory: dir, reservedIDs: []) }
+    }
+
+    @Test func longTitleRefused() throws {
+        let dir = try folder(#"{"id":"t","title":"\#(String(repeating: "a", count: 81))","triggers":[],"exec":["/usr/bin/true"]}"#)
+        #expect(message { _ = try ManifestValidator.validate(directory: dir, reservedIDs: []) } == "title: keep it under 80 characters")
+    }
+
+    @Test func emojiTitlePasses() throws {
+        let dir = try folder(#"{"id":"t","title":"Family 👨‍👩‍👧 ✌️","triggers":[],"exec":["/usr/bin/true"]}"#)
+        #expect(try ManifestValidator.validate(directory: dir, reservedIDs: []).manifest.id == "t")
+    }
+
     @Test func absoluteInterpreterPasses() throws {
         let dir = try folder(#"{"id":"py","title":"Py","triggers":[],"exec":["/usr/bin/env","python3","x.py"]}"#)
         #expect(try ManifestValidator.validate(directory: dir, reservedIDs: []).manifest.id == "py")
