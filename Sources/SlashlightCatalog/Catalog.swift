@@ -173,6 +173,7 @@ public enum CatalogRules {
         "apps", "calculator", "clipboard", "commands", "emoji", "files", "insights", "script-commands", "scripts", "snippets",
         "store", "system", "terminal", "web-search", "window-management", "window-switcher",
     ]
+    public static let allowedPackages: Set<String> = ["https://github.com/burinworks/slashlight", "https://github.com/burinworks/slashlight.git"]
     public static let maxFileSize = 1024 * 1024
     public static let maxFolderSize = 5 * 1024 * 1024
     public static let compiledExtensions: Set<String> = [

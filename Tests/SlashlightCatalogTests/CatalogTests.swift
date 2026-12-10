@@ -111,6 +111,16 @@ final class CatalogTests {
         #expect(problems.contains("Package.swift: binary targets aren't accepted"))
     }
 
+    @Test func lintAllowsTheSlashlightSDK() throws {
+        let manifest = #"let package = Package(name: "x", dependencies: [.package(url: "https://github.com/burinworks/slashlight", exact: "1.2.0")], targets: [])"#
+        #expect(CatalogLint.problems(try ext("hello", files: ["Package.swift": Data(manifest.utf8)])).isEmpty)
+    }
+
+    @Test func lintRejectsLookalikeSDK() throws {
+        let manifest = #"let package = Package(name: "x", dependencies: [.package(url: "https://github.com/burinworks/slashlight-evil", exact: "1.0.0")], targets: [])"#
+        #expect(CatalogLint.problems(try ext("hello", files: ["Package.swift": Data(manifest.utf8)])).contains("Package.swift: remote package dependencies aren't accepted"))
+    }
+
     @Test func lintRejectsBuiltInID() throws {
         #expect(CatalogLint.problems(try ext("clipboard")).contains("clipboard is a built-in's id"))
     }

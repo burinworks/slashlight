@@ -6,6 +6,7 @@ public enum CatalogLint {
                                              [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe], [0xbe, 0xba, 0xfe, 0xca],
                                              [0xca, 0xfe, 0xba, 0xbf], [0xbf, 0xba, 0xfe, 0xca], [0x7f, 0x45, 0x4c, 0x46],
                                              [0x00, 0x61, 0x73, 0x6d]]
+    static let packageURL = try! Regex(#"\.package\([^)]*?url:"([^"]*)""#)
     static let peMagic: [UInt8] = [0x4d, 0x5a]
 
     public static func manifest(_ folder: URL) throws -> FileManifest {
@@ -38,7 +39,9 @@ public enum CatalogLint {
         }
         if let package = try? String(contentsOf: folder.appendingPathComponent("Package.swift"), encoding: .utf8) {
             let code = package.filter { !$0.isWhitespace }
-            if code.contains(".package(url:") || code.contains(".package(name:") && code.contains("url:") {
+            let urls = code.matches(of: Self.packageURL).compactMap { $0.output[1].substring.map(String.init) }
+            let packageCalls = code.components(separatedBy: ".package(").count - 1
+            if urls.contains(where: { !CatalogRules.allowedPackages.contains($0) }) || urls.count != packageCalls {
                 problems.append("Package.swift: remote package dependencies aren't accepted")
             }
             if code.contains(".binaryTarget(") { problems.append("Package.swift: binary targets aren't accepted") }
