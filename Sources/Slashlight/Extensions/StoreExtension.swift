@@ -92,11 +92,11 @@ final class StoreExtension: Extension {
             primary = installAction("Install", entry)
         }
         var actions = [primary,
-                       Action("Details", icon: .symbol("info.circle")) { [unowned self] in .push(self.details(entry)) },
-                       Action("View Source on GitHub", icon: .symbol("chevron.left.forwardslash.chevron.right"), shortcut: Shortcut("return", [.command])) {
+                       Action("View Source on GitHub", icon: .symbol("chevron.left.forwardslash.chevron.right")) {
                            NSWorkspace.shared.open(entry.source)
                            return .close
-                       }]
+                       },
+                       Action("Details", icon: .symbol("info.circle"), shortcut: Shortcut("i", [.command])) { [unowned self] in .push(self.details(entry)) }]
         if installed {
             actions.append(Action("Uninstall", icon: .symbol("trash"), destructive: true) { [unowned self] in
                 try self.installer.uninstall(id: entry.id)

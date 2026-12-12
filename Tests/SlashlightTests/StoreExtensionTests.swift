@@ -66,6 +66,7 @@ final class StoreExtensionTests {
         guard case .text(let text) = item.accessories.first else { Issue.record("no text"); return }
         #expect(text == "No access")
         #expect(item.primary?.title == "Install")
+        #expect(item.secondary?.title == "View Source on GitHub")
     }
 
     @Test func updatingDisabledExtensionStaysDisabledAndAsks() async throws {
