@@ -108,6 +108,10 @@ ExtensionRunner.run { Hello() }
 
 Drop the binary and a `manifest.json` into `~/Library/Application Support/Slashlight/Extensions/hello/`, then choose Settings → Extensions → Reload. Extensions can open their own screens: lists, grids with Tab filters, and live streaming output.
 
+### Extension Store
+
+Type `/store` to browse community extensions. Each one shows what it may access before you install it, installs with ↵, and asks for permission on its first run. Every extension in the store is built from source in [burinworks/slashlight-extensions](https://github.com/burinworks/slashlight-extensions) after review; the app checks the catalog's signature and each download's SHA-256. Updates never install on their own: the Store and Settings → Extensions show **Update**.
+
 - [Writing extensions](docs/writing-extensions.md): a step-by-step guide
 - [Extension protocol](docs/extension-protocol.md): the JSON wire format, for Python, Node, Go or Rust extensions
 - [Examples/HelloExtension](Examples/HelloExtension): a complete working example
