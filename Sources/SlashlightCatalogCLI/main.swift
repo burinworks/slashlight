@@ -69,7 +69,11 @@ do {
                 try copy(f.url, dest)
             }
         case .swiftpm(let product):
-            let flags = ["build", "-c", "release", "--arch", "arm64", "--arch", "x86_64", "--product", product, "--package-path", dir.path]
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("slashlight-build-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let arch = ProcessInfo.processInfo.environment["SLASHLIGHT_CATALOG_ARCHS"].map { $0.split(separator: " ").flatMap { ["--arch", String($0)] } }
+                ?? ["--arch", "arm64", "--arch", "x86_64"]
+            let flags = ["build", "-c", "release"] + arch + ["--product", product, "--package-path", dir.path, "--scratch-path", scratch.path]
             run("/usr/bin/swift", flags)
             let bin = url(run("/usr/bin/swift", flags + ["--show-bin-path"]))
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
