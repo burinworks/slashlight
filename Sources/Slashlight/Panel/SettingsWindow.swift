@@ -284,7 +284,7 @@ struct HotkeyRecorder: View {
     @State private var recording = false
     @State private var monitor: Any?
     @State private var clickMonitor: Any?
-    @State private var stoppedByClick = Date.distantPast
+    @State private var anchor = RecorderAnchor()
     @State private var refusal: String?
 
     var body: some View {
@@ -300,6 +300,7 @@ struct HotkeyRecorder: View {
             }
             .buttonStyle(.bordered)
             .tint(recording ? .accentColor : nil)
+            .background(AnchorView(anchor: anchor))
             .popover(isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } }), arrowEdge: .bottom) {
                 Label(refusal ?? "", systemImage: "nosign").font(.callout).padding(10)
             }
@@ -309,7 +310,7 @@ struct HotkeyRecorder: View {
     }
 
     private func toggle() {
-        if recording { stop() } else if Date().timeIntervalSince(stoppedByClick) > 0.5 { start() }
+        if recording { stop() } else { start() }
     }
 
     private func start() {
@@ -337,10 +338,10 @@ struct HotkeyRecorder: View {
             stop()
             return nil
         }
-        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-            stoppedByClick = Date()
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [anchor] event in
+            let own = RecorderAnchor.lands(on: anchor.view, window: event.window, at: event.locationInWindow)
             stop()
-            return event
+            return own ? nil : event
         }
     }
 
@@ -360,6 +361,27 @@ struct HotkeyRecorder: View {
         clickMonitor = nil
         Host.shared.registerHotkeys()
     }
+}
+
+final class RecorderAnchor {
+    weak var view: NSView?
+
+    static func lands(on view: NSView?, window: NSWindow?, at point: NSPoint) -> Bool {
+        guard let view, let window, view.window === window else { return false }
+        return view.bounds.contains(view.convert(point, from: nil))
+    }
+}
+
+private struct AnchorView: NSViewRepresentable {
+    let anchor: RecorderAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
 }
 
 private struct RecorderHint: View {
