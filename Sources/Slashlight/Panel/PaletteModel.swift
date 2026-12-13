@@ -522,8 +522,8 @@ final class PaletteModel: ObservableObject {
         let mods = Shortcut.Modifiers(event.modifierFlags)
         let key = KeyCodes.key(for: event)
         let plain = mods.subtracting(.shift).isEmpty
-        if let embedded { return embedded.handleKey(event, self) || editingShortcut(key, mods) }
-        if editingShortcut(key, mods) { return true }
+        if let embedded { return embedded.handleKey(event, self) || EditMenu.perform(event) }
+        if EditMenu.perform(event) { return true }
 
         let pressed = Shortcut(key, mods)
         if text.hasPrefix(">"), pressed == TerminalExtension.key("new-tab") {
@@ -572,16 +572,6 @@ final class PaletteModel: ObservableObject {
             pendingInput = .hold
             runPrimary()
         }
-    }
-
-    private func editingShortcut(_ key: String, _ mods: Shortcut.Modifiers) -> Bool {
-        let selectors: [String: Selector] = [
-            "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)),
-            "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:")),
-        ]
-        if mods == [.command], let sel = selectors[key] { return NSApp.sendAction(sel, to: nil, from: nil) }
-        if mods == [.command, .shift], key == "z" { return NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
-        return false
     }
 
     var backKey: String { host.hotkeyBindings.first { $0.id == "slashlight/back" }?.shortcut?.display ?? "esc" }

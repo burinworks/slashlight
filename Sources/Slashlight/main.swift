@@ -191,8 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: "Quit \(BuildInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         let root = NSMenuItem()
         root.submenu = appMenu
+        let edit = NSMenuItem()
+        edit.submenu = EditMenu.menu
         let main = NSMenu()
         main.addItem(root)
+        main.addItem(edit)
         NSApp.mainMenu = main
     }
 
