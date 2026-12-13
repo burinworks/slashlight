@@ -100,7 +100,33 @@ enum Permissions {
         switch p {
         case .accessibility: return AXIsProcessTrusted()
         case .screenRecording: return CGPreflightScreenCaptureAccess() || canReadOtherWindowTitles()
-        case .automation: return true
+        case .automation: return automation != .denied
+        }
+    }
+
+    enum AutomationState: Equatable { case granted, denied, notAsked }
+
+    static let automationTargets = ["com.apple.Terminal", "com.apple.systemevents", "com.apple.finder"]
+
+    static var automation: AutomationState { combine(automationTargets.map(automationState)) }
+
+    static func combine(_ states: [AutomationState?]) -> AutomationState {
+        if states.contains(.denied) { return .denied }
+        if states.contains(.granted) { return .granted }
+        return .notAsked
+    }
+
+    static func automationState(_ bundleID: String) -> AutomationState? {
+        var target = AEAddressDesc()
+        let id = Data(bundleID.utf8)
+        let made = id.withUnsafeBytes { AECreateDesc(typeApplicationBundleID, $0.baseAddress, id.count, &target) }
+        guard made == noErr else { return nil }
+        defer { AEDisposeDesc(&target) }
+        switch AEDeterminePermissionToAutomateTarget(&target, typeWildCard, typeWildCard, false) {
+        case noErr: return .granted
+        case OSStatus(errAEEventNotPermitted): return .denied
+        case OSStatus(errAEEventWouldRequireUserConsent): return .notAsked
+        default: return nil
         }
     }
 

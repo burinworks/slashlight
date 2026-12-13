@@ -410,7 +410,7 @@ final class PaletteModel: ObservableObject {
     }
 
     private func permissionSections(for ext: Extension) -> [(String?, Section)] {
-        let missing = ext.permissions.filter { !Permissions.isGranted($0) && $0 != .automation }
+        let missing = ext.permissions.filter { !Permissions.isGranted($0) }
         guard !missing.isEmpty else { return [] }
         return [(ext.manifest.id, Section("Permissions needed", missing.map { p in
             Item(id: "perm-\(p.rawValue)", title: "Allow \(Permissions.title(p))", subtitle: Permissions.reason(p),
