@@ -87,7 +87,8 @@ final class Host {
         }
     }
 
-    func update(_ change: (inout Settings) -> Void) {
+    @discardableResult
+    func update(_ change: (inout Settings) -> Void) -> Task<Void, Never>? {
         var s = Settings.load()
         change(&s)
         let extensionsChanged = s.disabledExtensions != settings.disabledExtensions
@@ -96,7 +97,11 @@ final class Host {
         s.applyAppearance()
         ClipboardExtension.shared?.apply(s)
         Updater.shared.apply(s)
-        if extensionsChanged { Task { await reload() } } else { registerHotkeys() }
+        guard extensionsChanged else {
+            registerHotkeys()
+            return nil
+        }
+        return Task { await reload() }
     }
 
     func reload() async {

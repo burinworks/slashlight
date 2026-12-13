@@ -82,12 +82,11 @@ final class SettingsModel: ObservableObject {
     }
 
     func update(_ change: @escaping (inout Settings) -> Void) {
-        let before = settings.disabledExtensions
-        host.update(change)
+        let reload = host.update(change)
         settings = host.settings
-        guard settings.disabledExtensions != before else { return }
+        guard let reload else { return }
         Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            await reload.value
             extensionsVersion += 1
         }
     }
