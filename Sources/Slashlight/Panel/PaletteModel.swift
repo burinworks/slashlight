@@ -64,8 +64,15 @@ final class PaletteModel: ObservableObject {
 
     var placeholder: String { currentView?.placeholder ?? "Search apps and files, / for commands, > for terminal" }
 
+    private func dropped<S: Sequence>(_ screens: S) where S.Element == Screen {
+        for screen in screens {
+            if let view = screen.view, let ext = host.ext(screen.extensionID) as? ExternalExtension { ext.closed(view) }
+        }
+    }
+
     func reset() {
         cancelTasks()
+        dropped(stack)
         stack = [Screen()]
         filterIndex = 0
         holdModifier = nil
@@ -95,6 +102,7 @@ final class PaletteModel: ObservableObject {
         TerminalManager.shared.shown(session)
         let isTerminal = EmbeddedScreen.of(currentView).map { e in TerminalManager.shared.sessions.contains { $0.embedded === e } } ?? false
         if isTerminal || EmbeddedScreen.of(currentView) != nil && current.extensionID == "terminal" {
+            dropped([current])
             stack[stack.count - 1] = Screen(view: session.screen, extensionID: "terminal")
             text = ""
             search()
@@ -107,7 +115,7 @@ final class PaletteModel: ObservableObject {
 
     func pop() {
         guard stack.count > 1 else { return }
-        stack.removeLast()
+        dropped([stack.removeLast()])
         filterIndex = current.filterIndex
         text = current.text
         search(selecting: current.selection)
@@ -118,6 +126,7 @@ final class PaletteModel: ObservableObject {
     }
 
     func goHome() {
+        dropped(stack)
         stack = [Screen()]
         filterIndex = 0
         text = ""

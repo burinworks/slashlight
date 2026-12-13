@@ -221,17 +221,26 @@ final class ExternalExtension: Extension {
     }
 
     private func listView(_ v: Wire.WView) -> ListView {
-        let lease = ViewLease(id: v.id, owner: self)
-        return ListView(title: v.title, icon: v.icon.map(Wire.decodeIcon) ?? manifest.icon,
+        let id = v.id
+        let view = ListView(title: v.title, icon: v.icon.map(Wire.decodeIcon) ?? manifest.icon,
                         placeholder: v.placeholder ?? "Search \(v.title)…", layout: Wire.decodeLayout(v.layout),
                         filters: v.filters ?? [], initialText: v.initialText ?? "", initialSelection: v.initialSelection ?? 0,
                         detail: details[v.id]) { [weak self] query in
             guard let self else { return [] }
-            return try await self.search(query, view: lease.id)
+            return try await self.search(query, view: id)
         }
+        pushedViews[ObjectIdentifier(view)] = id
+        return view
     }
 
-    fileprivate func dispose(view id: String) {
+    func closed(_ view: ListView) {
+        guard let id = pushedViews.removeValue(forKey: ObjectIdentifier(view)) else { return }
+        dispose(view: id)
+    }
+
+    private var pushedViews: [ObjectIdentifier: String] = [:]
+
+    private func dispose(view id: String) {
         details.removeValue(forKey: id)
         if process?.isRunning == true { send(Wire.Request(type: "dispose", id: 0, view: id)) }
     }
@@ -328,17 +337,3 @@ final class ExternalExtension: Extension {
     }
 }
 
-private final class ViewLease {
-    let id: String
-    weak var owner: ExternalExtension?
-
-    init(id: String, owner: ExternalExtension) {
-        self.id = id
-        self.owner = owner
-    }
-
-    deinit {
-        let id = id, owner = owner
-        DispatchQueue.main.async { MainActor.assumeIsolated { owner?.dispose(view: id) } }
-    }
-}
