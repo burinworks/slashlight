@@ -6,10 +6,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
 
     private func showBadge() {
-        for delay in [0, 0.5, 2.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.dockTile.badgeLabel = BuildInfo.badge }
-        }
+        guard BuildInfo.isPreview, !DevSuite.isActive, NSApp.dockTile.badgeLabel != BuildInfo.badge else { return }
+        NSApp.dockTile.badgeLabel = BuildInfo.badge
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { showBadge() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if DevSuite.isActive {
