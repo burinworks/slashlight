@@ -243,7 +243,7 @@ private struct GeneralSettings: View {
                     Text("Never").tag(0)
                 }
                 LabeledContent("History") {
-                    Button("Clear History", role: .destructive) { ClipboardExtension.shared?.clearAll() }
+                    Button("Clear History", role: .destructive) { model.host.builtIn(ClipboardExtension.self)?.clearAll() }
                 }
             } header: {
                 Text("Clipboard History")

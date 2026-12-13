@@ -95,7 +95,7 @@ final class Host {
         s.save()
         settings = s
         s.applyAppearance()
-        ClipboardExtension.shared?.apply(s)
+        builtIn(ClipboardExtension.self)?.apply(s)
         Updater.shared.apply(s)
         guard extensionsChanged else {
             registerHotkeys()
@@ -158,6 +158,8 @@ final class Host {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+
+    func builtIn<T: Extension>(_ type: T.Type) -> T? { extensions.lazy.compactMap { $0 as? T }.first }
 
     func ext(_ id: String?) -> Extension? {
         guard let id else { return nil }
