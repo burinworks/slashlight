@@ -185,7 +185,7 @@ struct DetailPane: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                Text(detail.text.isEmpty ? (detail.isRunning ? "Running…" : "(no output)") : detail.text)
+                Text(detail.text.isEmpty ? AttributedString(detail.isRunning ? "Running…" : "(no output)") : ANSI.attributed(detail.text))
                     .font(detail.monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
