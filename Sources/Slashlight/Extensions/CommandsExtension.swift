@@ -61,7 +61,7 @@ final class CommandsExtension: Extension {
 
     static func ask(for name: String) {
         Host.shared.show()
-        Host.shared.model.text = "/\(name) "
+        Host.shared.model.setText("/\(name) ")
     }
 
     static func key(_ hotkeyID: String) -> Shortcut? {

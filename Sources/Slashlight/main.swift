@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let host = Host.shared
         host.show(extensionID: argument("--open"))
-        if let q = argument("--query") { host.model.text = q }
+        if let q = argument("--query") { host.model.setText(q) }
         let delay = argument("--delay").flatMap(Double.init) ?? 1.5
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         if let f = argument("--filter") {

@@ -69,7 +69,7 @@ struct PaletteView: View {
                     Spacer()
                 }
             } else {
-                SearchField(text: $model.text, placeholder: model.placeholder, onCreate: onCreateField)
+                SearchField(text: Binding(get: { model.text }, set: { model.setText($0) }), placeholder: model.placeholder, onCreate: onCreateField)
                     .frame(height: 26)
             }
             if model.isLoading {
