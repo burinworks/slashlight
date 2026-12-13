@@ -16,7 +16,8 @@ final class WindowSwitcherExtension: Extension {
     }
 
     private var thumbnails: [CGWindowID: NSImage] = [:]
-    private var capturedAt: [CGWindowID: Date] = [:]
+    private var capturing = false
+    lazy var capture: ([CGWindowID]) -> Void = { [unowned self] ids in self.captureThumbnails(ids) }
     private var cached: [WindowInfo] = []
     private var scannedAt = Date.distantPast
     private var scanning = false
@@ -41,6 +42,7 @@ final class WindowSwitcherExtension: Extension {
 
     override func activate(context: ExtensionContext) async {
         if AXIsProcessTrusted() { cached = await Self.scanAllSpaces(); scannedAt = Date() }
+        capture((AXIsProcessTrusted() ? cached : Self.listVisibleWindows()).map(\.id))
     }
 
     private func hotkeyPressed(_ s: Shortcut) {
@@ -67,7 +69,6 @@ final class WindowSwitcherExtension: Extension {
             all = Self.listVisibleWindows()
         }
         let windows = all.filter { Fuzzy.score(query.text, [$0.appName, $0.title]) != nil }
-        captureThumbnails(windows.map(\.id))
         return [Section("Windows", windows.map(item))]
     }
 
@@ -84,6 +85,8 @@ final class WindowSwitcherExtension: Extension {
             let key = { (w: WindowInfo) in "\(w.id)|\(w.title)|\(w.minimized)|\(w.onCurrentSpace)|\(w.appHidden)" }
             let changed = fresh.map(key) != self.cached.map(key)
             self.cached = fresh
+            let missing = fresh.map(\.id).filter { self.thumbnails[$0] == nil }
+            if !missing.isEmpty { self.capture(missing) }
             if changed { self.context.refresh() }
         }
     }
@@ -202,10 +205,10 @@ final class WindowSwitcherExtension: Extension {
     }
 
     private func captureThumbnails(_ ids: [CGWindowID]) {
-        let ids = ids.filter { Date().timeIntervalSince(capturedAt[$0] ?? .distantPast) > 3 }
-        guard !ids.isEmpty, CGPreflightScreenCaptureAccess() else { return }
-        ids.forEach { capturedAt[$0] = Date() }
+        guard !ids.isEmpty, !capturing, CGPreflightScreenCaptureAccess() else { return }
+        capturing = true
         Task { [weak self] in
+            defer { self?.capturing = false }
             guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else { return }
             var changed = false
             for id in ids.prefix(18) {
