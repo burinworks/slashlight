@@ -38,9 +38,15 @@ final class ScriptCommandsExtension: Extension {
         Manifest(id: "script-commands", title: "Script Commands", icon: .symbol("scroll"))
     }
 
-    private var folder: URL { context.supportDirectory }
+    let folder: URL
+
+    init(folder: URL = Paths.support.appendingPathComponent("script-commands", isDirectory: true)) {
+        self.folder = folder
+        super.init()
+    }
 
     override func activate(context: ExtensionContext) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         seedExampleIfEmpty()
         rescanIfChanged()
     }
