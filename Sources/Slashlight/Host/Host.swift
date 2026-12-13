@@ -87,16 +87,21 @@ final class Host {
         }
     }
 
-    func update(_ change: (inout Settings) -> Void) {
+    @discardableResult
+    func update(_ change: (inout Settings) -> Void) -> Task<Void, Never>? {
         var s = Settings.load()
         change(&s)
         let extensionsChanged = s.disabledExtensions != settings.disabledExtensions
         s.save()
         settings = s
         s.applyAppearance()
-        ClipboardExtension.shared?.apply(s)
+        builtIn(ClipboardExtension.self)?.apply(s)
         Updater.shared.apply(s)
-        if extensionsChanged { Task { await reload() } } else { registerHotkeys() }
+        guard extensionsChanged else {
+            registerHotkeys()
+            return nil
+        }
+        return Task { await reload() }
     }
 
     func reload() async {
@@ -153,6 +158,8 @@ final class Host {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+
+    func builtIn<T: Extension>(_ type: T.Type) -> T? { extensions.lazy.compactMap { $0 as? T }.first }
 
     func ext(_ id: String?) -> Extension? {
         guard let id else { return nil }

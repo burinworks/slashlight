@@ -38,9 +38,15 @@ final class ScriptCommandsExtension: Extension {
         Manifest(id: "script-commands", title: "Script Commands", icon: .symbol("scroll"))
     }
 
-    private var folder: URL { context.supportDirectory }
+    let folder: URL
+
+    init(folder: URL = Paths.support.appendingPathComponent("script-commands", isDirectory: true)) {
+        self.folder = folder
+        super.init()
+    }
 
     override func activate(context: ExtensionContext) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         seedExampleIfEmpty()
         rescanIfChanged()
     }
@@ -202,7 +208,7 @@ final class ScriptCommandsExtension: Extension {
         process.stdout?.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
-            let chunk = Self.stripANSI(String(decoding: data, as: UTF8.self))
+            let chunk = String(decoding: data, as: UTF8.self)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     detail.text += chunk
@@ -300,15 +306,11 @@ final class ScriptCommandsExtension: Extension {
     }
 
     private static func lines(_ output: String) -> [String] {
-        stripANSI(output).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        ANSI.strip(output).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     static func lastLine(_ output: String) -> String { lines(output).last ?? "" }
     static func firstLine(_ output: String) -> String { lines(output).first ?? "" }
-
-    private static func stripANSI(_ s: String) -> String {
-        s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
-    }
 
     static func split(_ text: String, into count: Int) -> [String] {
         guard count > 0 else { return [] }

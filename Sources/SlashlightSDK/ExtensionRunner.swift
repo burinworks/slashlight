@@ -2,14 +2,7 @@ import AppKit
 import Combine
 @_exported import SlashlightKit
 
-/// Runs a `SlashlightKit.Extension` as a separate process: reads JSON requests from stdin,
-/// writes JSON replies to stdout (one object per line). Log with `ExtensionRunner.log`, never `print`.
-///
-/// ```swift
-/// ExtensionRunner.run { MyExtension() }
-/// ```
 public enum ExtensionRunner {
-    /// Call from `main.swift`. Never returns; the process exits when the host closes stdin.
     public static func run(_ make: @escaping @MainActor () -> Extension) -> Never {
         let host = MainActor.assumeIsolated { StdioHost(ext: make()) }
         Thread.detachNewThread {
@@ -38,7 +31,6 @@ final class StdioHost: ExtensionContext {
     let ext: Extension
     private var started = false
     private var items: [String: Item] = [:]
-    /// Screens returned as `Outcome.push`, most recently used last. The host disposes them when it drops a screen.
     private var views: [String: PushedView] = [:]
     private var viewOrder: [String] = []
     private var nextViewID = 1
@@ -147,7 +139,6 @@ final class StdioHost: ExtensionContext {
         while viewOrder.count > Self.maxViews { forget(viewOrder[0]) }
         if let detail = view.detail {
             pushed.sentText = detail.text
-            // `@Published` emits before the property changes, so read the new value from the sink.
             pushed.observers.append(detail.$text.dropFirst().sink { [weak self, weak pushed] text in
                 MainActor.assumeIsolated {
                     guard let self, let pushed else { return }
@@ -205,7 +196,6 @@ final class StdioHost: ExtensionContext {
     var supportDirectory: URL { support }
     var frontmostApplication: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
 
-    /// The host writes the pasteboard: extensions are not allowed to open it themselves.
     func copy(_ text: String) { send(Wire.Message(type: "copy", text: text)) }
 
     func showHUD(_ message: String) { send(Wire.Message(type: "hud", message: message)) }
@@ -219,7 +209,6 @@ final class PushedView {
     let view: ListView
     var items: [String: Item] = [:]
     var observers: [AnyCancellable] = []
-    /// Detail text the host already has; changes are sent as appends when possible.
     var sentText = ""
 
     init(view: ListView) { self.view = view }

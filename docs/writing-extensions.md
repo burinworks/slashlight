@@ -159,6 +159,55 @@ let favorites = context.storage(.persistent).value([String].self, forKey: "favor
 
 `context.supportDirectory` is a private folder for anything bigger.
 
+## API reference
+
+The contract of each public SDK symbol. Xcode shows no Quick Help for them; this section is the source.
+
+### `Extension`
+
+The base class of every extension, built-in or external. It returns data (sections of items with actions) and the host draws it, so every extension looks and handles keys the same way.
+
+| Member | Contract |
+|---|---|
+| `manifest` | Id, title, icon and `recents` mode. |
+| `triggers` | Where results appear; see [Triggers](#triggers-where-your-results-appear). |
+| `permissions` | macOS permissions the extension needs. The host asks only when the extension is used. |
+| `hotkeys` | Actions the user can run with a key. Each is listed in Settings → Hotkeys, where the user can record another key or clear it. Every extension with a screen also gets an "Open ‹title›" slot there, with no key by default. |
+| `activate(context:)` | Called each time the panel opens. Reload anything cached, then call `context.refresh()` if the visible results changed. Return quickly: start slow work in a `Task`. |
+| `search(_:)` | Results for the query. Called on every keystroke; the previous call is cancelled, so long work checks `Task.isCancelled` or debounces with `try await Task.sleep`. |
+| `rootView()` | The screen shown when the user opens the extension by name or from the home list. Defaults to a searchable list backed by `search(_:)` with `query.mode == .scoped`. Return `nil` for an inline-only extension (the calculator). |
+| `recentItem(id:title:)` | Rebuilds an item the user ran before for the home screen's Recent section (`manifest.recents == .actions`). The default searches for `title` and picks the item with this `id`. |
+
+`Manifest.recents` (`RecentsMode`): `.actions` records the items the user ran ("Left Half", "/my-ip", Safari), for extensions whose items are commands. `.wholeExtension` records the extension itself (Clipboard History), for extensions whose items are content. `.hidden` records nothing.
+
+`Trigger`: `.defaultSearch` adds results to the plain search. `.prefix(">")` takes over the bar when the text starts with the prefix, and `search` gets the rest with `mode == .prefix`. `.command("switch")` is another name the extension is found by in search; extensions open by name, since `/` lists commands only. `.commands` adds items to `/` command mode, and `search` gets the text after `/` with `mode == .command`.
+
+`HotkeyAction.Scope`: `.global` works anywhere on the Mac while Slashlight runs, panel open or not, and the key needs ⌘, ⌥ or ⌃. `.local` works while the extension is open in the panel.
+
+### `ExtensionContext`
+
+| Member | Contract |
+|---|---|
+| `frontmostApplication` | The app that was in front before the panel opened: the target for window and paste actions. |
+| `refresh()` | Re-runs the current search. Call it when your data changed while the panel is open. |
+
+### Models
+
+- `Item.actions`: `actions[0]` runs on ↵, `actions[1]` on ⌘↵, and all are listed under ⌘K.
+- `Action.shortcut`: an extra key. It must include ⌘, ⌃ or ⌥ so it doesn't clash with typing; ↵ and ⌘↵ go to the first two actions automatically.
+- `Outcome.paste(text)`: hides the panel, puts the text on the clipboard and presses ⌘V in the frontmost app.
+- `Shortcut` key: a single lowercase character, or one of `return`, `tab`, `space`, `delete`, `escape`, `left`, `right`, `up`, `down`.
+- `ListView.filters`: Tab cycles through them; the active one arrives as `query.filter`.
+- `Fuzzy.score`: shared by every extension so ranking feels the same everywhere. Higher is better, `nil` means no match, and an empty query matches everything with score 0.
+
+### `ExtensionRunner` (SlashlightSDK)
+
+Runs an `Extension` as its own process: JSON requests on stdin, one JSON reply per line on stdout. Call `ExtensionRunner.run { MyExtension() }` from `main.swift`; it never returns, and the process exits when the host closes stdin. Log with `ExtensionRunner.log`, never `print`, because stdout carries the protocol.
+
+The runner keeps screens returned as `Outcome.push` until the host sends `dispose` for them. Extensions can't open the pasteboard themselves: the host writes it. Detail text is sent as appends when the new text extends what the host already has.
+
+`WireProtocol` mirrors [extension-protocol.md](extension-protocol.md), which specifies every message.
+
 ## Any other language
 
 Read one JSON object per line on stdin and write one per line on stdout. Logs go to stderr. A minimal loop:

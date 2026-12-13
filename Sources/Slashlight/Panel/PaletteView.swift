@@ -69,7 +69,7 @@ struct PaletteView: View {
                     Spacer()
                 }
             } else {
-                SearchField(text: $model.text, placeholder: model.placeholder, onCreate: onCreateField)
+                SearchField(text: Binding(get: { model.text }, set: { model.setText($0) }), placeholder: model.placeholder, onCreate: onCreateField)
                     .frame(height: 26)
             }
             if model.isLoading {
@@ -185,7 +185,7 @@ struct DetailPane: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                Text(detail.text.isEmpty ? (detail.isRunning ? "Running…" : "(no output)") : detail.text)
+                Text(detail.text.isEmpty ? AttributedString(detail.isRunning ? "Running…" : "(no output)") : ANSI.attributed(detail.text))
                     .font(detail.monospaced ? .system(size: 12, design: .monospaced) : .system(size: 13))
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)

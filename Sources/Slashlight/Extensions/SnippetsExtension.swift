@@ -9,7 +9,6 @@ final class SnippetsExtension: Extension {
         var created = Date()
     }
 
-    static weak var shared: SnippetsExtension?
 
     private var snippets: [Snippet] = []
 
@@ -27,7 +26,6 @@ final class SnippetsExtension: Extension {
     }
 
     override func activate(context: ExtensionContext) async {
-        Self.shared = self
         snippets = context.storage(.persistent).value([Snippet].self, forKey: "snippets") ?? []
     }
 

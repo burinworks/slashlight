@@ -52,6 +52,7 @@ final class SettingsModel: ObservableObject {
     unowned let host: Host
     @Published var settings: Settings
     @Published var permissions: [Permission: Bool] = [:]
+    @Published var automation: Permissions.AutomationState = .notAsked
     @Published var loginItem = LoginItem.isEnabled
     @Published var extensionsVersion = 0
     @Published var tab = SettingsTab.general
@@ -74,6 +75,8 @@ final class SettingsModel: ObservableObject {
         var p: [Permission: Bool] = [:]
         for perm in [Permission.accessibility, .screenRecording] { p[perm] = Permissions.isGranted(perm) }
         if p != permissions { permissions = p }
+        let a = Permissions.automation
+        if a != automation { automation = a }
         let spotlight = SpotlightShortcut.ownsCommandSpace
         if spotlight != spotlightOwnsCommandSpace {
             spotlightOwnsCommandSpace = spotlight
@@ -82,12 +85,11 @@ final class SettingsModel: ObservableObject {
     }
 
     func update(_ change: @escaping (inout Settings) -> Void) {
-        let before = settings.disabledExtensions
-        host.update(change)
+        let reload = host.update(change)
         settings = host.settings
-        guard settings.disabledExtensions != before else { return }
+        guard let reload else { return }
         Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            await reload.value
             extensionsVersion += 1
         }
     }
@@ -241,7 +243,7 @@ private struct GeneralSettings: View {
                     Text("Never").tag(0)
                 }
                 LabeledContent("History") {
-                    Button("Clear History", role: .destructive) { ClipboardExtension.shared?.clearAll() }
+                    Button("Clear History", role: .destructive) { model.host.builtIn(ClipboardExtension.self)?.clearAll() }
                 }
             } header: {
                 Text("Clipboard History")
@@ -282,7 +284,7 @@ struct HotkeyRecorder: View {
     @State private var recording = false
     @State private var monitor: Any?
     @State private var clickMonitor: Any?
-    @State private var stoppedByClick = Date.distantPast
+    @State private var anchor = RecorderAnchor()
     @State private var refusal: String?
 
     var body: some View {
@@ -298,6 +300,7 @@ struct HotkeyRecorder: View {
             }
             .buttonStyle(.bordered)
             .tint(recording ? .accentColor : nil)
+            .background(AnchorView(anchor: anchor))
             .popover(isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } }), arrowEdge: .bottom) {
                 Label(refusal ?? "", systemImage: "nosign").font(.callout).padding(10)
             }
@@ -307,7 +310,7 @@ struct HotkeyRecorder: View {
     }
 
     private func toggle() {
-        if recording { stop() } else if Date().timeIntervalSince(stoppedByClick) > 0.5 { start() }
+        if recording { stop() } else { start() }
     }
 
     private func start() {
@@ -335,10 +338,10 @@ struct HotkeyRecorder: View {
             stop()
             return nil
         }
-        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-            stoppedByClick = Date()
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [anchor] event in
+            let own = RecorderAnchor.lands(on: anchor.view, window: event.window, at: event.locationInWindow)
             stop()
-            return event
+            return own ? nil : event
         }
     }
 
@@ -358,6 +361,27 @@ struct HotkeyRecorder: View {
         clickMonitor = nil
         Host.shared.registerHotkeys()
     }
+}
+
+final class RecorderAnchor {
+    weak var view: NSView?
+
+    static func lands(on view: NSView?, window: NSWindow?, at point: NSPoint) -> Bool {
+        guard let view, let window, view.window === window else { return false }
+        return view.bounds.contains(view.convert(point, from: nil))
+    }
+}
+
+private struct AnchorView: NSViewRepresentable {
+    let anchor: RecorderAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
 }
 
 private struct RecorderHint: View {
@@ -761,12 +785,49 @@ private struct PermissionsSettings: View {
                         Button(granted ? "Open System Settings" : "Grant Access") { Permissions.request(p) }
                     }
                 }
+                AutomationRow(state: model.automation)
             } footer: {
                 Text("Status updates within a second of granting. \(Permissions.staleHint)")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct AutomationRow: View {
+    let state: Permissions.AutomationState
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(color).font(.system(size: 18))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Permissions.title(.automation))
+                Text(state == .notAsked ? "macOS asks the first time a command needs Terminal, Finder or System Events"
+                                        : Permissions.reason(.automation))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if state != .notAsked {
+                Button(state == .granted ? "Open System Settings" : "Grant Access") { Permissions.request(.automation) }
+            }
+        }
+    }
+
+    private var icon: String {
+        switch state {
+        case .granted: return "checkmark.circle.fill"
+        case .denied: return "exclamationmark.circle.fill"
+        case .notAsked: return "circle.dashed"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .granted: return .green
+        case .denied: return .orange
+        case .notAsked: return .secondary
+        }
     }
 }
 

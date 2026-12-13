@@ -6,10 +6,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
 
     private func showBadge() {
-        for delay in [0, 0.5, 2.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.dockTile.badgeLabel = BuildInfo.badge }
-        }
+        guard BuildInfo.isPreview, !DevSuite.isActive, NSApp.dockTile.badgeLabel != BuildInfo.badge else { return }
+        NSApp.dockTile.badgeLabel = BuildInfo.badge
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { showBadge() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if DevSuite.isActive {
@@ -82,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let host = Host.shared
         host.show(extensionID: argument("--open"))
-        if let q = argument("--query") { host.model.text = q }
+        if let q = argument("--query") { host.model.setText(q) }
         let delay = argument("--delay").flatMap(Double.init) ?? 1.5
         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         if let f = argument("--filter") {
@@ -191,8 +192,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: "Quit \(BuildInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         let root = NSMenuItem()
         root.submenu = appMenu
+        let edit = NSMenuItem()
+        edit.submenu = EditMenu.menu
         let main = NSMenu()
         main.addItem(root)
+        main.addItem(edit)
         NSApp.mainMenu = main
     }
 

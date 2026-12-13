@@ -30,7 +30,7 @@ final class CommandsExtension: Extension {
     override func activate(context: ExtensionContext) async {
         if !FileManager.default.fileExists(atPath: file.path) { writeExamples() }
         load()
-        await scripts.start(context: FolderContext(base: context, folder: "script-commands"))
+        await scripts.start(context: context)
     }
 
     override func deactivate() async { await scripts.deactivate() }
@@ -61,7 +61,7 @@ final class CommandsExtension: Extension {
 
     static func ask(for name: String) {
         Host.shared.show()
-        Host.shared.model.text = "/\(name) "
+        Host.shared.model.setText("/\(name) ")
     }
 
     static func key(_ hotkeyID: String) -> Shortcut? {
@@ -207,30 +207,6 @@ final class CommandsExtension: Extension {
 }
 
 @MainActor
-private final class FolderContext: ExtensionContext {
-    let base: ExtensionContext
-    let folder: String
-
-    init(base: ExtensionContext, folder: String) {
-        self.base = base
-        self.folder = folder
-    }
-
-    var supportDirectory: URL {
-        let url = Paths.support.appendingPathComponent(folder, isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    func storage(_ kind: StorageKind) -> KeyValueStorage { base.storage(kind) }
-    var frontmostApplication: NSRunningApplication? { base.frontmostApplication }
-    func copy(_ text: String) { base.copy(text) }
-    func showHUD(_ message: String) { base.showHUD(message) }
-    func refresh() { base.refresh() }
-    func present(extensionID: String) { base.present(extensionID: extensionID) }
-    func close() { base.close() }
-}
-
 extension Shell {
     static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 }

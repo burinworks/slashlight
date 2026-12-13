@@ -38,7 +38,6 @@ public struct Item: Identifiable {
     public var subtitle: String?
     public var icon: Icon
     public var accessories: [Accessory]
-    /// `actions[0]` runs on ↵, `actions[1]` on ⌘↵, all are listed under ⌘K.
     public var actions: [Action]
 
     public init(id: String, title: String, subtitle: String? = nil, icon: Icon = .symbol("circle"),
@@ -59,8 +58,6 @@ public struct Action {
     public var id: String
     public var title: String
     public var icon: Icon?
-    /// Extra shortcut. Must include ⌘, ⌃ or ⌥ so it does not clash with typing.
-    /// ↵ and ⌘↵ are assigned automatically to the first two actions.
     public var shortcut: Shortcut?
     public var isDestructive: Bool
     public var run: @MainActor () async throws -> Outcome
@@ -82,7 +79,6 @@ public enum Outcome {
     case push(ListView)
     case pop
     case hud(String)
-    /// Hide the panel, put the text on the clipboard and press ⌘V in the frontmost app.
     case paste(String)
 }
 
@@ -113,7 +109,6 @@ public struct Shortcut: Hashable {
         public static let control = Modifiers(rawValue: 1 << 3)
     }
 
-    /// A single lowercase character, or one of: return, tab, space, delete, escape, left, right, up, down.
     public var key: String
     public var modifiers: Modifiers
 
@@ -176,7 +171,6 @@ public final class ListView {
     public var icon: Icon
     public var placeholder: String
     public var layout: Layout
-    /// Tab cycles through these; the active one arrives as `query.filter`.
     public var filters: [String]
     public var initialText: String
     public var initialSelection: Int

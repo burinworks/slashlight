@@ -2,7 +2,6 @@ import AppKit
 import SlashlightKit
 
 final class ClipboardExtension: Extension {
-    static weak var shared: ClipboardExtension?
 
     private var entries: [ClipEntry] = []
     private var changeCount = NSPasteboard.general.changeCount
@@ -32,7 +31,6 @@ final class ClipboardExtension: Extension {
     }
 
     override func activate(context: ExtensionContext) async {
-        Self.shared = self
         apply(Host.shared.settings)
         if DevSuite.isActive { return }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -174,8 +172,7 @@ final class ClipboardExtension: Extension {
                 return .paste(e.text)
             })
             more.append(Action("Save as Snippet", icon: .symbol("text.badge.plus"), shortcut: Shortcut("s", [.command])) {
-                SnippetsExtension.shared?.add(name: String(firstLine.prefix(40)), text: e.text)
-                return .hud("Saved to Snippets")
+                Self.saveSnippet(name: String(firstLine.prefix(40)), text: e.text, to: Host.shared.builtIn(SnippetsExtension.self))
             })
         case .image:
             more.append(Action("Open in Preview", icon: .symbol("eye"), shortcut: Shortcut("o", [.command])) {
@@ -253,4 +250,11 @@ final class ClipboardExtension: Extension {
     private static func isImageFile(_ url: URL) -> Bool {
         ["png", "jpg", "jpeg", "gif", "heic", "tiff", "tif", "webp", "bmp"].contains(url.pathExtension.lowercased())
     }
+
+    static func saveSnippet(name: String, text: String, to snippets: SnippetsExtension?) -> Outcome {
+        guard let snippets else { return .hud("Snippets is off: turn it on in Settings → Extensions") }
+        snippets.add(name: name, text: text)
+        return .hud("Saved to Snippets")
+    }
+
 }

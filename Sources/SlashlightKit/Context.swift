@@ -6,12 +6,10 @@ public protocol ExtensionContext: AnyObject {
 
     var supportDirectory: URL { get }
 
-    /// The app that was in front before the panel opened — the target for window and paste actions.
     var frontmostApplication: NSRunningApplication? { get }
 
     func copy(_ text: String)
     func showHUD(_ message: String)
-    /// Re-run the current search (call it when your data changed while the panel is open).
     func refresh()
     func present(extensionID: String)
     func close()

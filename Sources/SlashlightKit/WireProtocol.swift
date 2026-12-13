@@ -1,14 +1,9 @@
 import Foundation
 
-/// JSON messages exchanged with out-of-process extensions, one object per line over stdin/stdout.
-/// Spec: docs/extension-protocol.md.
 public enum Wire {
     public static let version = 2
 
     public struct Request: Codable {
-        /// "hello" | "search" | "run" | "hotkey" | "dispose" | "shutdown".
-        /// `hotkey`: the user pressed one of the manifest's hotkeys; `actionId` names it and `query` holds the key
-        /// ("cmd+shift+j"). Answer with an `outcome`, as for `run`.
         public var type: String
         public var id: Int
         public var query: String?
@@ -17,7 +12,6 @@ public enum Wire {
         public var itemId: String?
         public var actionId: String?
         public var supportDirectory: String?
-        /// v2: the pushed screen a `search` / `run` / `dispose` belongs to. Absent for the root screen.
         public var view: String?
 
         public init(type: String, id: Int, query: String? = nil, mode: String? = nil, filter: String? = nil,
@@ -27,7 +21,6 @@ public enum Wire {
         }
     }
 
-    /// Extension → host. `id` echoes the request; messages without `id` are unsolicited.
     public struct Message: Codable {
         public var type: String
         public var id: Int?
@@ -92,7 +85,6 @@ public enum Wire {
         public init(type: String, value: String? = nil, view: WView? = nil) { self.type = type; self.value = value; self.view = view }
     }
 
-    /// v2: a sub-screen opened by a `push` outcome. Its searches and runs carry `id` as `view`.
     public struct WView: Codable {
         public var id: String
         public var title: String
@@ -102,7 +94,6 @@ public enum Wire {
         public var filters: [String]?
         public var initialText: String?
         public var initialSelection: Int?
-        /// Present (even empty) when the screen has a detail area; the initial text.
         public var detail: String?
         public var running: Bool?
         public init(id: String, title: String, icon: String? = nil, placeholder: String? = nil, layout: String? = nil,

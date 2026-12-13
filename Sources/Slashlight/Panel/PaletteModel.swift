@@ -32,9 +32,7 @@ final class PaletteModel: ObservableObject {
 
     unowned let host: Host
 
-    @Published var text = "" {
-        didSet { if text != oldValue && !suppressSearch { selection = 0; search() } }
-    }
+    @Published private(set) var text = ""
     @Published private(set) var stack: [Screen] = [Screen()]
     @Published private(set) var sections: [RenderedSection] = []
     @Published var selection = 0
@@ -47,9 +45,8 @@ final class PaletteModel: ObservableObject {
     private(set) var rows: [Row] = []
     private var unfiltered: [(String?, Section)] = []
     private var tasks: [Task<Void, Never>] = []
-    private var generation = 0
+    private(set) var generation = 0
     private var lastMouse: NSPoint = .zero
-    private var suppressSearch = false
 
     init(host: Host) { self.host = host }
 
@@ -67,13 +64,22 @@ final class PaletteModel: ObservableObject {
 
     var placeholder: String { currentView?.placeholder ?? "Search apps and files, / for commands, > for terminal" }
 
+    private func dropped<S: Sequence>(_ screens: S) where S.Element == Screen {
+        for screen in screens {
+            if let view = screen.view, let ext = host.ext(screen.extensionID) as? ExternalExtension { ext.closed(view) }
+        }
+    }
+
     func reset() {
         cancelTasks()
+        dropped(stack)
         stack = [Screen()]
         filterIndex = 0
         holdModifier = nil
         lastMouse = NSEvent.mouseLocation
-        if text.isEmpty { search() } else { text = "" }
+        text = ""
+        selection = 0
+        search()
     }
 
     func open(_ ext: Extension) {
@@ -88,7 +94,7 @@ final class PaletteModel: ObservableObject {
         stack[stack.count - 1].filterIndex = filterIndex
         stack.append(Screen(view: view, extensionID: extensionID))
         filterIndex = 0
-        setTextSilently(view.initialText)
+        text = view.initialText
         search(selecting: view.initialSelection)
     }
 
@@ -96,8 +102,9 @@ final class PaletteModel: ObservableObject {
         TerminalManager.shared.shown(session)
         let isTerminal = EmbeddedScreen.of(currentView).map { e in TerminalManager.shared.sessions.contains { $0.embedded === e } } ?? false
         if isTerminal || EmbeddedScreen.of(currentView) != nil && current.extensionID == "terminal" {
+            dropped([current])
             stack[stack.count - 1] = Screen(view: session.screen, extensionID: "terminal")
-            setTextSilently("")
+            text = ""
             search()
         } else {
             push(session.screen, extensionID: "terminal")
@@ -108,9 +115,9 @@ final class PaletteModel: ObservableObject {
 
     func pop() {
         guard stack.count > 1 else { return }
-        stack.removeLast()
+        dropped([stack.removeLast()])
         filterIndex = current.filterIndex
-        setTextSilently(current.text)
+        text = current.text
         search(selecting: current.selection)
     }
 
@@ -119,9 +126,10 @@ final class PaletteModel: ObservableObject {
     }
 
     func goHome() {
+        dropped(stack)
         stack = [Screen()]
         filterIndex = 0
-        setTextSilently("")
+        text = ""
         search()
     }
 
@@ -130,10 +138,11 @@ final class PaletteModel: ObservableObject {
         SettingsWindowController.shared.show()
     }
 
-    private func setTextSilently(_ value: String) {
-        suppressSearch = true
+    func setText(_ value: String) {
+        guard value != text else { return }
         text = value
-        suppressSearch = false
+        selection = 0
+        search()
     }
 
     func refresh() { search(selecting: selection) }
@@ -410,7 +419,7 @@ final class PaletteModel: ObservableObject {
     }
 
     private func permissionSections(for ext: Extension) -> [(String?, Section)] {
-        let missing = ext.permissions.filter { !Permissions.isGranted($0) && $0 != .automation }
+        let missing = ext.permissions.filter { !Permissions.isGranted($0) }
         guard !missing.isEmpty else { return [] }
         return [(ext.manifest.id, Section("Permissions needed", missing.map { p in
             Item(id: "perm-\(p.rawValue)", title: "Allow \(Permissions.title(p))", subtitle: Permissions.reason(p),
@@ -522,8 +531,8 @@ final class PaletteModel: ObservableObject {
         let mods = Shortcut.Modifiers(event.modifierFlags)
         let key = KeyCodes.key(for: event)
         let plain = mods.subtracting(.shift).isEmpty
-        if let embedded { return embedded.handleKey(event, self) || editingShortcut(key, mods) }
-        if editingShortcut(key, mods) { return true }
+        if let embedded { return embedded.handleKey(event, self) || EditMenu.perform(event) }
+        if EditMenu.perform(event) { return true }
 
         let pressed = Shortcut(key, mods)
         if text.hasPrefix(">"), pressed == TerminalExtension.key("new-tab") {
@@ -572,16 +581,6 @@ final class PaletteModel: ObservableObject {
             pendingInput = .hold
             runPrimary()
         }
-    }
-
-    private func editingShortcut(_ key: String, _ mods: Shortcut.Modifiers) -> Bool {
-        let selectors: [String: Selector] = [
-            "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)),
-            "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:")),
-        ]
-        if mods == [.command], let sel = selectors[key] { return NSApp.sendAction(sel, to: nil, from: nil) }
-        if mods == [.command, .shift], key == "z" { return NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
-        return false
     }
 
     var backKey: String { host.hotkeyBindings.first { $0.id == "slashlight/back" }?.shortcut?.display ?? "esc" }

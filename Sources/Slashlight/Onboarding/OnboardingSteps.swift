@@ -246,6 +246,9 @@ private struct SearchDemo: View {
                 .frame(height: 52)
                 Rectangle().fill(Theme.divider).frame(height: 1)
                 ZStack(alignment: .top) {
+                    ForEach(Self.scenarios.indices, id: \.self) { i in
+                        results(i).frame(maxWidth: .infinity, alignment: .top).hidden().accessibilityHidden(true)
+                    }
                     if showResults {
                         results(index)
                             .frame(maxWidth: .infinity, alignment: .top)
@@ -253,7 +256,7 @@ private struct SearchDemo: View {
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 214, maxHeight: 214, alignment: .top)
+                .frame(maxWidth: .infinity, alignment: .top)
                 .clipped()
             }
             .frame(width: 540)
