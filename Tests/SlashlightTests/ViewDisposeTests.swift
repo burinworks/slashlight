@@ -13,27 +13,22 @@ struct ViewDisposeTests {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("dispose-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fake = """
-        import json, sys
-        n = 0
-        for line in sys.stdin:
-            r = json.loads(line)
-            t = r.get("type")
-            if t == "dispose":
-                n += 1
-                continue
-            out = {"id": r["id"]}
-            if t == "search":
-                out.update(type="results", sections=[{"title": "S", "items": [
-                    {"id": "push", "title": "disposes=%d" % n, "actions": [{"id": "open", "title": "Open"}]}]}])
-            elif t == "run":
-                out.update(type="outcome", outcome={"type": "push", "view": {"id": "v%d" % r["id"], "title": "Sub"}})
-            else:
-                out.update(type="error", message="unexpected")
-            print(json.dumps(out), flush=True)
+        #!/bin/sh
+        n=0
+        while IFS= read -r line; do
+          id=${line#*\\"id\\":}; id=${id%%[,\\}]*}
+          case "$line" in
+            *'"type":"dispose"'*) n=$((n + 1)) ;;
+            *'"type":"search"'*) printf '{"type":"results","id":%s,"sections":[{"title":"S","items":[{"id":"push","title":"disposes=%s","actions":[{"id":"open","title":"Open"}]}]}]}\\n' "$id" "$n" ;;
+            *'"type":"run"'*) printf '{"type":"outcome","id":%s,"outcome":{"type":"push","view":{"id":"v%s","title":"Sub"}}}\\n' "$id" "$id" ;;
+            *) printf '{"type":"error","id":%s,"message":"unexpected"}\\n' "$id" ;;
+          esac
+        done
         """
-        try fake.write(to: folder.appendingPathComponent("fake.py"), atomically: true, encoding: .utf8)
-        let file = ExternalExtension.FileManifest(id: "dispose-test", title: "Fake", triggers: ["command:fake"],
-                                                  exec: ["/usr/bin/python3", "-I", "fake.py"])
+        let exe = folder.appendingPathComponent("fake.sh")
+        try fake.write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let file = ExternalExtension.FileManifest(id: "dispose-test", title: "Fake", triggers: ["command:fake"], exec: ["./fake.sh"])
         try JSONEncoder().encode(file).write(to: folder.appendingPathComponent("manifest.json"))
         store = ApprovalStore(url: folder.appendingPathComponent("approvals.json"))
     }
@@ -59,7 +54,6 @@ struct ViewDisposeTests {
     }
 
     @Test func closingAScreenDisposesItOnce() async throws {
-        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/python3") else { return }
         let ext = try await running()
         let view = try await push(ext)
         ext.closed(view)
@@ -69,7 +63,6 @@ struct ViewDisposeTests {
     }
 
     @Test func droppingTheLastReferenceDoesNotDispose() async throws {
-        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/python3") else { return }
         let ext = try await running()
         _ = try await push(ext)
         #expect(try await disposes(ext) == "disposes=0")
