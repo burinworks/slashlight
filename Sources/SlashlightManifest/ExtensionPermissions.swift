@@ -1,35 +1,36 @@
 import Foundation
 
-struct ExtensionPermissions: Equatable, Codable {
-    enum Network: Equatable, Codable {
+public struct ExtensionPermissions: Equatable, Codable {
+    public enum Network: Equatable, Codable {
         case none
         case any
         case hosts([String])
     }
 
-    var network: Network = .none
-    var read: [URL] = []
-    var write: [URL] = []
-    var defaultSearch = false
-    var background = false
-    var subprocesses = false
-    var open = false
+    public var network: Network = .none
+    public var read: [URL] = []
+    public var write: [URL] = []
+    public var defaultSearch = false
+    public var background = false
+    public var subprocesses = false
+    public var open = false
 
-    struct Invalid: LocalizedError, Equatable {
-        let errorDescription: String?
-        init(_ message: String) { errorDescription = message }
+    public struct Invalid: LocalizedError, Equatable {
+        public let errorDescription: String?
+        public init(_ message: String) { errorDescription = message }
     }
 
-    static let neverAllowed = [
+    public static let neverAllowed = [
         "Library", ".ssh", ".gnupg", ".aws", ".azure", ".config/gh", ".config/gcloud", ".docker", ".kube",
         ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".password-store", ".zsh_history", ".bash_history",
         ".local/share/keyrings",
     ]
 
-    static var home: URL { URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL }
+    public static var home: URL { URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).standardizedFileURL }
 
-    static func folder(_ raw: String) throws -> URL {
+    public static func folder(_ raw: String) throws -> URL {
         let text = raw.trimmingCharacters(in: .whitespaces)
+        guard TextRules.isPlain(raw) else { throw Invalid("\(raw.debugDescription): remove line breaks and invisible or direction-changing characters") }
         guard !text.contains("*"), !text.contains("?") else { throw Invalid("\(raw): wildcards aren't allowed; name the folder") }
         let expanded = (text as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else { throw Invalid("\(raw): use a path starting with ~/") }
@@ -46,17 +47,22 @@ struct ExtensionPermissions: Equatable, Codable {
         return url
     }
 
-    struct FileBlock: Codable, Equatable {
-        struct Files: Codable, Equatable {
-            var read: [String]?
-            var write: [String]?
+    public struct FileBlock: Codable, Equatable {
+        public struct Files: Codable, Equatable {
+            public var read: [String]?
+            public var write: [String]?
+
+            public init(read: [String]? = nil, write: [String]? = nil) {
+                self.read = read
+                self.write = write
+            }
         }
 
-        enum NetworkValue: Codable, Equatable {
+        public enum NetworkValue: Codable, Equatable {
             case any
             case hosts([String])
 
-            init(from decoder: Decoder) throws {
+            public init(from decoder: Decoder) throws {
                 let c = try decoder.singleValueContainer()
                 if let s = try? c.decode(String.self) {
                     guard s == "any" else { throw Invalid("network: use \"any\" or a list of hosts") }
@@ -66,7 +72,7 @@ struct ExtensionPermissions: Equatable, Codable {
                 }
             }
 
-            func encode(to encoder: Encoder) throws {
+            public func encode(to encoder: Encoder) throws {
                 var c = encoder.singleValueContainer()
                 switch self {
                 case .any: try c.encode("any")
@@ -75,17 +81,27 @@ struct ExtensionPermissions: Equatable, Codable {
             }
         }
 
-        var network: NetworkValue?
-        var files: Files?
-        var defaultSearch: Bool?
-        var background: Bool?
-        var subprocesses: Bool?
-        var open: Bool?
+        public var network: NetworkValue?
+        public var files: Files?
+        public var defaultSearch: Bool?
+        public var background: Bool?
+        public var subprocesses: Bool?
+        public var open: Bool?
+
+        public init(network: NetworkValue? = nil, files: Files? = nil, defaultSearch: Bool? = nil, background: Bool? = nil,
+                    subprocesses: Bool? = nil, open: Bool? = nil) {
+            self.network = network
+            self.files = files
+            self.defaultSearch = defaultSearch
+            self.background = background
+            self.subprocesses = subprocesses
+            self.open = open
+        }
     }
 
-    init() {}
+    public init() {}
 
-    init(_ block: FileBlock?) throws {
+    public init(_ block: FileBlock?) throws {
         guard let block else { return }
         switch block.network {
         case nil: network = .none
@@ -102,16 +118,19 @@ struct ExtensionPermissions: Equatable, Codable {
         open = block.open ?? false
     }
 
-    static func host(_ raw: String) throws -> String {
+    public static func host(_ raw: String) throws -> String {
         let h = raw.trimmingCharacters(in: .whitespaces).lowercased()
         let bare = h.hasPrefix("*.") ? String(h.dropFirst(2)) : h
-        let ok = !bare.isEmpty && bare.contains(".") && !bare.contains("*")
-            && bare.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
-        guard ok else { throw Invalid("network: \(raw) isn't a host name") }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-")
+        let labels = bare.split(separator: ".", omittingEmptySubsequences: false)
+        let ok = bare.count <= 253 && labels.count >= 2
+            && labels.allSatisfy { l in (1...63).contains(l.count) && l.allSatisfy(allowed.contains) && l.first != "-" && l.last != "-" }
+            && labels.last!.allSatisfy(\.isLetter)
+        guard ok else { throw Invalid("network: \(raw.debugDescription) isn't a host name (use plain ASCII like api.example.com)") }
         return h
     }
 
-    init(scriptHeaders meta: [String: String]) throws {
+    public init(scriptHeaders meta: [String: String]) throws {
         func list(_ key: String) -> [String] {
             (meta[key] ?? "").split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         }
@@ -123,7 +142,7 @@ struct ExtensionPermissions: Equatable, Codable {
         subprocesses = true
     }
 
-    static func scriptHeaders(_ source: String) -> [String: String] {
+    public static func scriptHeaders(_ source: String) -> [String: String] {
         var meta: [String: String] = [:]
         for raw in source.split(whereSeparator: \.isNewline).prefix(120) {
             var line = raw.trimmingCharacters(in: .whitespaces)
@@ -139,9 +158,9 @@ struct ExtensionPermissions: Equatable, Codable {
         return meta
     }
 
-    var summary: [String] { lines.map(\.text) }
+    public var summary: [String] { lines.map(\.text) }
 
-    var lines: [PermissionLine] {
+    public var lines: [PermissionLine] {
         var lines: [PermissionLine] = []
         if network == .any { lines.append(.init(key: .networkAny, text: "Connect to any website or server", risk: .high)) }
         if defaultSearch { lines.append(.init(key: .defaultSearch, text: "See everything you type in the search bar", risk: .high)) }
@@ -154,22 +173,22 @@ struct ExtensionPermissions: Equatable, Codable {
         return lines
     }
 
-    static let standardFolders: Set<String> = ["Downloads", "Documents", "Desktop", "Pictures", "Movies", "Music"]
+    public static let standardFolders: Set<String> = ["Downloads", "Documents", "Desktop", "Pictures", "Movies", "Music"]
 
-    static func folderName(_ url: URL) -> String {
+    public static func folderName(_ url: URL) -> String {
         let relative = url.path.hasPrefix(home.path + "/") ? String(url.path.dropFirst(home.path.count + 1)) : url.path
         if standardFolders.contains(relative) { return relative }
         return url.path.hasPrefix(home.path + "/") ? "~/" + relative : url.path
     }
 
-    static func list(_ items: [String]) -> String {
+    public static func list(_ items: [String]) -> String {
         guard items.count > 1 else { return items.first ?? "" }
         return items.dropLast().joined(separator: ", ") + " and " + items.last!
     }
 
-    var isEmpty: Bool { self == ExtensionPermissions() }
+    public var isEmpty: Bool { self == ExtensionPermissions() }
 
-    func adding(beyond old: ExtensionPermissions) -> ExtensionPermissions {
+    public func adding(beyond old: ExtensionPermissions) -> ExtensionPermissions {
         var extra = ExtensionPermissions()
         switch (network, old.network) {
         case (.any, .any), (.none, _): extra.network = .none
@@ -189,14 +208,20 @@ struct ExtensionPermissions: Equatable, Codable {
         return extra
     }
 
-    func isSubset(of other: ExtensionPermissions) -> Bool { adding(beyond: other).isEmpty }
+    public func isSubset(of other: ExtensionPermissions) -> Bool { adding(beyond: other).isEmpty }
 }
 
-enum Risk: Equatable { case high, medium, low }
+public enum Risk: Equatable { case high, medium, low }
 
-struct PermissionLine: Equatable {
-    enum Key: String, Equatable, CaseIterable { case networkAny, defaultSearch, subprocesses, open, write, networkHosts, read, background }
-    let key: Key
-    let text: String
-    let risk: Risk
+public struct PermissionLine: Equatable {
+    public enum Key: String, Equatable, CaseIterable { case networkAny, defaultSearch, subprocesses, open, write, networkHosts, read, background }
+    public let key: Key
+    public let text: String
+    public let risk: Risk
+
+    public init(key: Key, text: String, risk: Risk) {
+        self.key = key
+        self.text = text
+        self.risk = risk
+    }
 }

@@ -637,8 +637,19 @@ private struct ExtensionsSettings: View {
                             IconView(icon: m.icon, size: 22)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(m.title)
-                                Text([m.subtitle, external != nil ? "external" : "built-in", "v\(m.version)"].compactMap { $0 }.joined(separator: " · "))
+                                let receipt = CatalogInstaller.shared.receipt(for: m.id)
+                                Text([m.subtitle, receipt.map { "From the catalog · v\($0.version)" } ?? (external != nil ? "external · v\(m.version)" : "built-in · v\(m.version)")]
+                                    .compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
+                                if let update = CatalogInstaller.shared.updateAvailable(for: m.id) {
+                                    Button("Update to v\(update.version)") {
+                                        Task {
+                                            do { try await CatalogInstaller.shared.install(update) } catch { Host.shared.showHUD(error.localizedDescription) }
+                                            model.reloadExtensions()
+                                        }
+                                    }
+                                    .font(.caption)
+                                }
                                 if let external {
                                     Button(permissionText(external)) { detail = external }
                                         .buttonStyle(.link).font(.caption)
@@ -651,7 +662,7 @@ private struct ExtensionsSettings: View {
             } header: {
                 Text("Installed")
             } footer: {
-                Text("External extensions live in the Extensions folder, one subfolder with a manifest.json each.")
+                Text("Find more with /store. External extensions live in the Extensions folder, one subfolder with a manifest.json each.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

@@ -3,27 +3,8 @@ import SlashlightKit
 
 @MainActor
 final class ExternalExtension: Extension {
-    struct FileManifest: Codable {
-        var id: String
-        var title: String
-        var subtitle: String?
-        var icon: String?
-        var version: String?
-        var author: String?
-        var triggers: [String]
-        var recents: String?
-        var exec: [String]
-        var permissions: ExtensionPermissions.FileBlock?
-        var why: [String: String]?
-        var hotkeys: [FileHotkey]?
-    }
-
-    struct FileHotkey: Codable {
-        var id: String
-        var title: String
-        var scope: String
-        var `default`: String?
-    }
+    typealias FileManifest = SlashlightManifest.FileManifest
+    typealias FileHotkey = SlashlightManifest.FileHotkey
 
     private let file: FileManifest
     private let directory: URL
@@ -50,17 +31,11 @@ final class ExternalExtension: Extension {
          approvals: ApprovalStore? = nil,
          onDeny: @escaping @MainActor (String) -> Void = { id in Host.shared.update { if !$0.disabledExtensions.contains(id) { $0.disabledExtensions.append(id) } } },
          notify: @escaping @MainActor (String) -> Void = { Host.shared.showHUD($0) }) throws {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_.")
-        guard !file.id.isEmpty, file.id.allSatisfy({ allowed.contains($0) }), !file.id.hasPrefix(".") else {
-            throw ProtocolError(errorDescription: "id \"\(file.id)\": use lowercase letters, digits, - _ and .")
+        let permissions: ExtensionPermissions
+        do { permissions = try ManifestValidator.validate(file, reservedIDs: reservedIDs) } catch let e as ManifestError {
+            throw ProtocolError(errorDescription: e.errorDescription)
         }
-        guard !reservedIDs.contains(file.id), file.id != "scripts" else {
-            throw ProtocolError(errorDescription: "id \"\(file.id)\" belongs to a built-in extension")
-        }
-        let permissions = try ExtensionPermissions(file.permissions)
-        if file.triggers.contains("default") && !permissions.defaultSearch {
-            throw ProtocolError(errorDescription: "uses the default trigger without \"defaultSearch\": true in permissions")
-        }
+        let allowed = ManifestValidator.idCharacters
         for hk in file.hotkeys ?? [] {
             guard !hk.id.isEmpty, hk.id != "open", hk.id.allSatisfy({ allowed.contains($0) }) else {
                 throw ProtocolError(errorDescription: "hotkey id \"\(hk.id)\": use lowercase letters, digits, - _ and . (not \"open\")")

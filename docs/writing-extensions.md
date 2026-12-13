@@ -184,4 +184,4 @@ for line in sys.stdin:
   ```bash
   printf '%s\n' '{"type":"hello","id":1}' '{"type":"search","id":2,"query":"x","mode":"scoped"}' | ./your-extension
   ```
-- **Share it.** Open a PR that adds a link to your extension to the README, or ask about it in [Discussions](https://github.com/burinworks/slashlight/discussions).
+- **Share it.** Open a PR that adds your extension's folder to `extensions/` in the [catalog repo](https://github.com/burinworks/slashlight-extensions): its source, `manifest.json` and a `catalog.json` with `version`, `author` and `build`. [CONTRIBUTING](https://github.com/burinworks/slashlight-extensions/blob/main/CONTRIBUTING.md) explains the layout and the review rules. CI builds it from source, and after review it shows up in `/store`. Check it locally first with `swift run slashlight-catalog lint <folder>` and `swift run slashlight-catalog build <folder> <out>` from this repo.
