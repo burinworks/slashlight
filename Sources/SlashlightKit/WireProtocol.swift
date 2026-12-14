@@ -1,23 +1,17 @@
 import Foundation
 
-/// JSON messages exchanged with out-of-process extensions, one object per line over stdin/stdout.
-/// Spec: docs/extension-protocol.md.
 public enum Wire {
     public static let version = 2
 
-    /// Host → extension.
     public struct Request: Codable {
-        /// "hello" | "search" | "run" | "dispose" | "shutdown"
         public var type: String
         public var id: Int
         public var query: String?
-        /// "default" | "command" | "prefix" | "scoped"
         public var mode: String?
         public var filter: String?
         public var itemId: String?
         public var actionId: String?
         public var supportDirectory: String?
-        /// v2: the pushed screen a `search` / `run` / `dispose` belongs to. Absent for the root screen.
         public var view: String?
 
         public init(type: String, id: Int, query: String? = nil, mode: String? = nil, filter: String? = nil,
@@ -27,21 +21,16 @@ public enum Wire {
         }
     }
 
-    /// Extension → host. `id` echoes the request; messages without `id` are unsolicited.
     public struct Message: Codable {
-        /// "hello" | "results" | "outcome" | "error" | "refresh" | "hud" | "detail"
         public var type: String
         public var id: Int?
         public var version: Int?
         public var sections: [WSection]?
         public var outcome: WOutcome?
         public var message: String?
-        /// v2: the pushed screen a `refresh` / `detail` targets.
         public var view: String?
-        /// v2 `detail`: new text for the screen's detail area; appended when `append` is true.
         public var text: String?
         public var append: Bool?
-        /// v2 `detail`: shows or hides the screen's running indicator.
         public var running: Bool?
 
         public init(type: String, id: Int? = nil, version: Int? = nil, sections: [WSection]? = nil,
@@ -63,7 +52,6 @@ public enum Wire {
         public var id: String
         public var title: String
         public var subtitle: String?
-        /// "sf:<symbol>", "file:<path>" or "text:<emoji>"
         public var icon: String?
         public var accessories: [WAccessory]?
         public var actions: [WAction]
@@ -76,7 +64,6 @@ public enum Wire {
     public struct WAction: Codable {
         public var id: String
         public var title: String
-        /// "cmd+shift+p"
         public var shortcut: String?
         public var destructive: Bool?
         public init(id: String, title: String, shortcut: String?, destructive: Bool?) {
@@ -85,7 +72,6 @@ public enum Wire {
     }
 
     public struct WAccessory: Codable {
-        /// "pill" | "text" | "keycap"
         public var type: String
         public var value: String
         public var tint: Tint?
@@ -93,26 +79,21 @@ public enum Wire {
     }
 
     public struct WOutcome: Codable {
-        /// "close" | "stay" | "push" | "pop" | "hud" | "paste"
         public var type: String
         public var value: String?
-        /// The screen to open, for `push`.
         public var view: WView?
         public init(type: String, value: String? = nil, view: WView? = nil) { self.type = type; self.value = value; self.view = view }
     }
 
-    /// v2: a sub-screen opened by a `push` outcome. Its searches and runs carry `id` as `view`.
     public struct WView: Codable {
         public var id: String
         public var title: String
         public var icon: String?
         public var placeholder: String?
-        /// "list" | "grid:<columns>"
         public var layout: String?
         public var filters: [String]?
         public var initialText: String?
         public var initialSelection: Int?
-        /// Present (even empty) when the screen has a detail area; the initial text.
         public var detail: String?
         public var running: Bool?
         public init(id: String, title: String, icon: String? = nil, placeholder: String? = nil, layout: String? = nil,
@@ -123,8 +104,6 @@ public enum Wire {
             self.detail = detail; self.running = running
         }
     }
-
-    // MARK: Conversions shared by host and SDK
 
     public static func encode(_ icon: Icon) -> String? {
         switch icon {

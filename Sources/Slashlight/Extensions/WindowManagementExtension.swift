@@ -2,8 +2,6 @@ import AppKit
 import ApplicationServices
 import SlashlightKit
 
-/// Moves and resizes the focused window of the frontmost app (Accessibility API).
-/// Works from the panel (`/left-half`, or the Window Layout screen) and via ⌃⌥ global hotkeys.
 final class WindowManagementExtension: Extension {
     enum Layout: String, CaseIterable {
         case leftHalf, rightHalf, topHalf, bottomHalf
@@ -53,7 +51,6 @@ final class WindowManagementExtension: Extension {
             }
         }
 
-        /// Rectangle-style ⌃⌥ hotkeys.
         var hotkey: Shortcut? {
             let m: Shortcut.Modifiers = [.control, .option]
             switch self {
@@ -75,15 +72,18 @@ final class WindowManagementExtension: Extension {
     private var previousFrames: [String: CGRect] = [:]
 
     override var manifest: Manifest {
-        Manifest(id: "window-management", title: "Window Layout", subtitle: "Halves, thirds, quarters, maximize, displays", icon: .symbol("rectangle.split.2x1"))
+        Manifest(id: "window-management", title: "Window Layout", subtitle: "Halves, thirds, quarters, maximize, displays", icon: .symbol("rectangle.split.2x1"), recents: .actions)
     }
 
     override var triggers: [Trigger] { [.commands, .command("windows")] }
     override var permissions: [Permission] { [.accessibility] }
 
-    override var globalHotkeys: [GlobalHotkey] {
-        Layout.allCases.compactMap { layout in
-            layout.hotkey.map { GlobalHotkey($0, title: layout.title) { [weak self] in self?.apply(layout, to: NSWorkspace.shared.frontmostApplication) } }
+    override var hotkeys: [HotkeyAction] {
+        Layout.allCases.map { layout in
+            HotkeyAction(id: layout.slug, title: layout.title, scope: .global, default: layout.hotkey) { [weak self] _ in
+                _ = self?.apply(layout, to: NSWorkspace.shared.frontmostApplication)
+                return .stay
+            }
         }
     }
 
@@ -157,7 +157,6 @@ final class WindowManagementExtension: Extension {
             guard screens.count > 1 else { return false }
             let from = s
             s = screens[(current + (layout == .nextDisplay ? 1 : screens.count - 1)) % screens.count]
-            // Keep the window's relative position and size on the new display.
             let rx = (frame.minX - from.minX) / from.width, ry = (frame.minY - from.minY) / from.height
             let rw = frame.width / from.width, rh = frame.height / from.height
             target = CGRect(x: s.minX + rx * s.width, y: s.minY + ry * s.height, width: rw * s.width, height: rh * s.height)
@@ -169,7 +168,6 @@ final class WindowManagementExtension: Extension {
     }
 }
 
-/// Thin wrappers over the Accessibility C API. AX coordinates have a top-left origin on the primary display.
 enum AX {
     static func focusedWindow(pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
@@ -203,7 +201,6 @@ enum AX {
     static func setFrame(_ w: AXUIElement, _ r: CGRect) {
         var p = r.origin, s = r.size
         let size = AXValueCreate(.cgSize, &s)!, pos = AXValueCreate(.cgPoint, &p)!
-        // Size, move, size again: some apps clamp size against the old screen edge.
         AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, size)
         AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, pos)
         AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, size)
@@ -220,7 +217,6 @@ enum AX {
         AXUIElementPerformAction(value as! AXUIElement, kAXPressAction as CFString)
     }
 
-    /// Cocoa screen rect (bottom-left origin) → AX rect (top-left origin).
     static func convert(_ r: CGRect) -> CGRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)

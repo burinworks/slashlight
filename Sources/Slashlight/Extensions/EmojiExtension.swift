@@ -1,12 +1,9 @@
 import AppKit
 import SlashlightKit
 
-/// `/emoji`: a grid of emoji and typographic symbols (⌘ ⌥ → … ©), searchable by Unicode name.
-/// ↵ copies, ⌘↵ pastes; the last 24 used come first. `/emoji heart` also answers inline in command mode.
 final class EmojiExtension: Extension {
     struct Emoji {
         let char: String
-        /// Lowercased Unicode name, e.g. "grinning face".
         let name: String
         let category: String
     }
@@ -22,6 +19,12 @@ final class EmojiExtension: Extension {
 
     override var triggers: [Trigger] { [.commands, .command("emoji")] }
 
+    override var hotkeys: [HotkeyAction] {
+        [
+         .itemAction("copy-name", title: "Copy Name", default: Shortcut("c", [.command, .shift])),
+        ]
+    }
+
     override func activate(context: ExtensionContext) async {
         recent = context.storage(.persistent).value([String].self, forKey: "recent") ?? []
     }
@@ -33,7 +36,6 @@ final class EmojiExtension: Extension {
 
     override func search(_ query: Query) async throws -> [Section] {
         if query.mode == .command {
-            // Only "/emoji <name>" — other command text belongs to other extensions.
             let parts = query.text.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1).map(String.init)
             guard parts.count == 2, parts[0].lowercased() == "emoji" else { return [] }
             return [Section("Emoji", Array(matches(parts[1], in: Self.all).prefix(12)).map(item))]
@@ -54,7 +56,6 @@ final class EmojiExtension: Extension {
         return sections
     }
 
-    /// Substring matches on the name (fuzzy subsequences are too loose across ~2000 names), best first.
     private func matches(_ text: String, in pool: [Emoji]) -> [Emoji] {
         let q = text.lowercased()
         return pool
@@ -93,12 +94,8 @@ final class EmojiExtension: Extension {
         context.storage(.persistent).set(recent, forKey: "recent")
     }
 
-    // MARK: Catalogue
-
-    /// Built once from the Unicode tables shipped with the OS, so new emoji appear with OS updates.
     static let all: [Emoji] = {
         var list: [Emoji] = []
-        // Faces first, so each category starts with its most used emoji.
         let ranges: [ClosedRange<UInt32>] = [
             0x1F600...0x1F64F, 0x1F90C...0x1F9FF, 0x1F300...0x1F5FF, 0x1F680...0x1F6FF, 0x1FA70...0x1FAFF,
             0x1F004...0x1F0CF, 0x1F170...0x1F251, 0x1F7E0...0x1F7EB, 0x2300...0x23FF, 0x2600...0x27BF, 0x2B05...0x2B55, 0x2934...0x2935,
@@ -109,7 +106,6 @@ final class EmojiExtension: Extension {
                 guard let scalar = Unicode.Scalar(v) else { continue }
                 let p = scalar.properties
                 guard p.isEmoji, !p.isEmojiModifier, !(0x1F1E6...0x1F1FF).contains(v), let name = p.name else { continue }
-                // Text-default emoji (☀ ❤ ✈) need the emoji variation selector to render in colour.
                 let char = p.isEmojiPresentation ? String(scalar) : String(scalar) + "\u{FE0F}"
                 list.append(Emoji(char: char, name: name.lowercased(), category: category(v, name)))
             }
@@ -128,7 +124,6 @@ final class EmojiExtension: Extension {
         return list
     }()
 
-    /// Common ZWJ sequences, which the scalar scan cannot produce.
     private static let sequences: [(String, String, String)] = [
         ("❤️‍🔥", "heart on fire", "Smileys"), ("❤️‍🩹", "mending heart", "Smileys"), ("😮‍💨", "face exhaling", "Smileys"),
         ("😵‍💫", "face with spiral eyes", "Smileys"), ("🧑‍💻", "technologist", "People"), ("🧑‍🚀", "astronaut", "People"),
@@ -137,11 +132,10 @@ final class EmojiExtension: Extension {
         ("🏳️‍🌈", "rainbow flag", "Flags"), ("🏳️‍⚧️", "transgender flag", "Flags"), ("🏴‍☠️", "pirate flag", "Flags"),
     ]
 
-    /// Keyboard and typographic symbols people look for while writing docs and shortcuts.
     private static let symbols: [(String, String)] = [
         ("⌘", "command key"), ("⌥", "option key"), ("⌃", "control key"), ("⇧", "shift key"), ("⇪", "caps lock key"),
         ("↵", "return key"), ("⏎", "return symbol"), ("⌫", "delete key backspace"), ("⌦", "forward delete key"), ("⎋", "escape key"),
-        ("⇥", "tab key"), ("\u{F8FF}", "apple logo"), ("→", "right arrow"), ("←", "left arrow"), ("↑", "up arrow"), ("↓", "down arrow"),
+        ("⇥", "tab key"), ("→", "right arrow"), ("←", "left arrow"), ("↑", "up arrow"), ("↓", "down arrow"),
         ("↔", "left right arrow"), ("⇒", "double right arrow implies"), ("⇐", "double left arrow"), ("⇔", "double left right arrow iff"),
         ("•", "bullet"), ("·", "middle dot"), ("…", "ellipsis"), ("—", "em dash"), ("–", "en dash"),
         ("©", "copyright sign"), ("®", "registered sign"), ("™", "trade mark sign"), ("°", "degree sign"), ("±", "plus minus sign"),

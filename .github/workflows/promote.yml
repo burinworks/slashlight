@@ -1,7 +1,5 @@
 name: Promote
 
-# Opens the pull request that moves a channel forward: test → beta → main.
-# Merge it with "Create a merge commit" so the branches keep sharing history.
 on:
   workflow_dispatch:
     inputs:

@@ -2,14 +2,7 @@ import AppKit
 import Combine
 @_exported import SlashlightKit
 
-/// Runs a `SlashlightKit.Extension` as a separate process: reads JSON requests from stdin,
-/// writes JSON replies to stdout (one object per line). Log with `ExtensionRunner.log`, never `print`.
-///
-/// ```swift
-/// ExtensionRunner.run { MyExtension() }
-/// ```
 public enum ExtensionRunner {
-    /// Call from `main.swift`. Never returns; the process exits when the host closes stdin.
     public static func run(_ make: @escaping @MainActor () -> Extension) -> Never {
         let host = MainActor.assumeIsolated { StdioHost(ext: make()) }
         Thread.detachNewThread {
@@ -21,7 +14,7 @@ public enum ExtensionRunner {
                 }
                 Task { @MainActor in await host.handle(request) }
             }
-            exit(0) // stdin closed: the host is gone.
+            exit(0)
         }
         MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.prohibited) }
         RunLoop.main.run()
@@ -38,7 +31,6 @@ final class StdioHost: ExtensionContext {
     let ext: Extension
     private var started = false
     private var items: [String: Item] = [:]
-    /// Screens returned as `Outcome.push`, most recently used last. The host disposes them when it drops a screen.
     private var views: [String: PushedView] = [:]
     private var viewOrder: [String] = []
     private var nextViewID = 1
@@ -95,6 +87,18 @@ final class StdioHost: ExtensionContext {
             } catch {
                 send(Wire.Message(type: "error", id: req.id, message: "\(error)"))
             }
+        case "hotkey":
+            guard let action = ext.hotkeys.first(where: { $0.id == req.actionId }) else {
+                send(Wire.Message(type: "error", id: req.id, message: "unknown hotkey \(req.actionId ?? "")"))
+                return
+            }
+            let pressed = req.query.flatMap(Shortcut.init(string:)) ?? action.defaultShortcut ?? Shortcut("return")
+            do {
+                let outcome = try await action.run(pressed)
+                send(Wire.Message(type: "outcome", id: req.id, outcome: encode(outcome)))
+            } catch {
+                send(Wire.Message(type: "error", id: req.id, message: "\(error)"))
+            }
         case "dispose":
             if let viewID = req.view { forget(viewID) }
         case "shutdown":
@@ -126,8 +130,6 @@ final class StdioHost: ExtensionContext {
         }
     }
 
-    // MARK: Pushed screens
-
     private func register(_ view: ListView) -> Wire.WView {
         let id = "v\(nextViewID)"
         nextViewID += 1
@@ -137,7 +139,6 @@ final class StdioHost: ExtensionContext {
         while viewOrder.count > Self.maxViews { forget(viewOrder[0]) }
         if let detail = view.detail {
             pushed.sentText = detail.text
-            // `@Published` emits before the property changes, so read the new value from the sink.
             pushed.observers.append(detail.$text.dropFirst().sink { [weak self, weak pushed] text in
                 MainActor.assumeIsolated {
                     guard let self, let pushed else { return }
@@ -161,7 +162,6 @@ final class StdioHost: ExtensionContext {
                           detail: view.detail?.text, running: view.detail?.isRunning)
     }
 
-    /// Marks the screen as recently used.
     private func touch(_ id: String) -> PushedView? {
         guard let pushed = views[id] else { return nil }
         viewOrder.removeAll { $0 == id }
@@ -184,8 +184,6 @@ final class StdioHost: ExtensionContext {
         FileHandle.standardOutput.write(data)
     }
 
-    // MARK: ExtensionContext
-
     func storage(_ kind: StorageKind) -> KeyValueStorage {
         switch kind {
         case .ephemeral: return memory
@@ -198,10 +196,7 @@ final class StdioHost: ExtensionContext {
     var supportDirectory: URL { support }
     var frontmostApplication: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
 
-    func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
+    func copy(_ text: String) { send(Wire.Message(type: "copy", text: text)) }
 
     func showHUD(_ message: String) { send(Wire.Message(type: "hud", message: message)) }
     func refresh() { send(Wire.Message(type: "refresh")) }
@@ -209,13 +204,11 @@ final class StdioHost: ExtensionContext {
     func close() { send(Wire.Message(type: "outcome", outcome: .init(type: "close"))) }
 }
 
-/// A `ListView` the extension pushed, with the items its last searches returned (for `run`).
 @MainActor
 final class PushedView {
     let view: ListView
     var items: [String: Item] = [:]
     var observers: [AnyCancellable] = []
-    /// Detail text the host already has; changes are sent as appends when possible.
     var sentText = ""
 
     init(view: ListView) { self.view = view }

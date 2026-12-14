@@ -1,5 +1,3 @@
-// Draws the DMG window background (660×400 points) at 1x and 2x, then merges them into scripts/dmg/background.tiff
-// so Finder picks the sharp one on Retina screens. Run: swift scripts/dmg/background.swift
 import AppKit
 
 let size = NSSize(width: 660, height: 400)
@@ -16,7 +14,6 @@ func render(scale: CGFloat) -> Data {
     NSGradient(colors: [NSColor(white: 0.99, alpha: 1), NSColor(white: 0.93, alpha: 1)])!
         .draw(in: NSRect(origin: .zero, size: size), angle: -90)
 
-    // Arrow between the app icon (x 170) and the Applications link (x 490), at icon height (y 200 from the top).
     let y = size.height - 190
     let arrow = NSBezierPath()
     arrow.move(to: NSPoint(x: 268, y: y))

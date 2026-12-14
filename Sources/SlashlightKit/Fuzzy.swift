@@ -1,8 +1,6 @@
 import Foundation
 
-/// Fuzzy matching shared by all extensions so ranking feels the same everywhere.
 public enum Fuzzy {
-    /// Higher is better; `nil` means no match. An empty query matches everything with score 0.
     public static func score(_ query: String, _ text: String) -> Int? {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         if q.isEmpty { return 0 }
@@ -16,7 +14,6 @@ public enum Fuzzy {
             return score
         }
 
-        // Subsequence match ("vsc" → "Visual Studio Code").
         let chars = Array(t)
         var index = 0
         var last = -2
@@ -33,7 +30,6 @@ public enum Fuzzy {
         return score - chars.count
     }
 
-    /// Best score across several fields (title, keywords…).
     public static func score(_ query: String, _ fields: [String]) -> Int? {
         fields.compactMap { score(query, $0) }.max()
     }

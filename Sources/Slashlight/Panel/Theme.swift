@@ -2,15 +2,14 @@ import AppKit
 import SwiftUI
 import SlashlightKit
 
-/// Design tokens from the visual-design note. Every color has a light and a dark value.
 enum Theme {
     static let panel = dynamic(light: 0xFFFFFF, dark: 0x1E1E20)
     static let footer = dynamic(light: 0xFAFAFA, dark: 0x19191B)
     static let text = dynamic(light: 0x1A1A1A, dark: 0xF2F2F3)
     static let secondary = dynamic(light: 0x8A8A8A, dark: 0x8E8E93)
-    static let selection = dynamic(light: 0xF2F2F2, dark: 0x2C2C2F)
-    static let tile = dynamic(light: 0xF4F4F5, dark: 0x2A2A2D)
-    static let divider = dynamic(light: 0xEBEBEB, dark: 0x303033)
+    static let selection = tint(light: 0.07, dark: 0.09)
+    static let tile = tint(light: 0.05, dark: 0.07)
+    static let divider = tint(light: 0.08, dark: 0.08)
     static let border = dynamic(light: 0xE4E4E7, dark: 0x3A3A3D)
     static let keycapBorder = dynamic(light: 0xDADADA, dark: 0x48484C)
     static let keycapFill = dynamic(light: 0xFFFFFF, dark: 0x262629)
@@ -30,6 +29,13 @@ enum Theme {
     static let radius: CGFloat = 16
     static let maxListHeight: CGFloat = 430
 
+    private static func tint(light: CGFloat, dark: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(white: 1, alpha: dark) : NSColor(white: 0, alpha: light)
+        })
+    }
+
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -45,7 +51,39 @@ extension NSColor {
     }
 }
 
-/// Finder icons are slow-ish to look up; cache them by path.
+@MainActor
+final class PanelStyle: ObservableObject {
+    static let shared = PanelStyle()
+    @Published var opacity: Double = 0.85
+    @Published var blur = true
+}
+
+struct PanelBackground: View {
+    @ObservedObject var style: PanelStyle
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+
+    var body: some View {
+        ZStack {
+            if style.blur { VisualEffect(blending: blending) }
+            Theme.panel.opacity(style.opacity)
+        }
+    }
+}
+
+struct VisualEffect: NSViewRepresentable {
+    var blending: NSVisualEffectView.BlendingMode
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .hudWindow
+        v.blendingMode = blending
+        v.state = .active
+        return v
+    }
+
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.blendingMode = blending }
+}
+
 @MainActor
 enum IconCache {
     private static var cache: [String: NSImage] = [:]

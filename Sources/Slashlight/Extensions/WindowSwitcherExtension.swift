@@ -2,9 +2,6 @@ import AppKit
 import ScreenCaptureKit
 import SlashlightKit
 
-/// ⌘Tab alternative with live thumbnails. ⌥⇥ opens it; keep ⌥ held and press ⇥ to move, release to switch.
-/// ⌘Tab alternative with live thumbnails. ⌥⇥ opens it; keep ⌥ held and press ⇥ to move, release to switch.
-/// Lists windows on every Space and display, not only the visible ones.
 final class WindowSwitcherExtension: Extension {
     struct WindowInfo {
         let id: CGWindowID
@@ -12,16 +9,15 @@ final class WindowSwitcherExtension: Extension {
         let appName: String
         let title: String
         let bounds: CGRect
-        /// nil when found through CGWindowList only (no Accessibility permission).
         var ax: AXUIElement? = nil
         var onCurrentSpace = true
         var minimized = false
-        /// The whole app is hidden (⌘H).
         var appHidden = false
     }
 
     private var thumbnails: [CGWindowID: NSImage] = [:]
-    private var capturedAt: [CGWindowID: Date] = [:]
+    private var capturing = false
+    lazy var capture: ([CGWindowID]) -> Void = { [unowned self] ids in self.captureThumbnails(ids) }
     private var cached: [WindowInfo] = []
     private var scannedAt = Date.distantPast
     private var scanning = false
@@ -31,15 +27,22 @@ final class WindowSwitcherExtension: Extension {
     }
 
     override var triggers: [Trigger] { [.command("switch")] }
+
     override var permissions: [Permission] { [.screenRecording, .accessibility] }
 
-    override var globalHotkeys: [GlobalHotkey] {
-        let s = Shortcut(string: Settings.load().windowSwitcherHotkey) ?? Shortcut("tab", .option)
-        return [GlobalHotkey(s, title: "Switch Window") { [weak self] in self?.hotkeyPressed(s) }]
+    override var hotkeys: [HotkeyAction] {
+        [HotkeyAction(id: "switch", title: "Switch Window", scope: .global, default: Shortcut("tab", .option)) { [weak self] s in
+            self?.hotkeyPressed(s)
+            return .stay
+        },
+         .itemAction("minimize-window", title: "Minimize Window", default: Shortcut("m", [.command])),
+         .itemAction("close-window", title: "Close Window", default: Shortcut("w", [.command])),
+         .itemAction("quit-app", title: "Quit App", default: Shortcut("q", [.command, .option]))]
     }
 
     override func activate(context: ExtensionContext) async {
         if AXIsProcessTrusted() { cached = await Self.scanAllSpaces(); scannedAt = Date() }
+        capture((AXIsProcessTrusted() ? cached : Self.listVisibleWindows()).map(\.id))
     }
 
     private func hotkeyPressed(_ s: Shortcut) {
@@ -60,16 +63,16 @@ final class WindowSwitcherExtension: Extension {
     override func search(_ query: Query) async throws -> [Section] {
         let all: [WindowInfo]
         if AXIsProcessTrusted() {
-            // Scanning every Space takes ~200 ms, so answer from the cache and rescan in the background.
             if cached.isEmpty { cached = await Self.scanAllSpaces(); scannedAt = Date() } else { rescanIfStale() }
             all = cached
         } else {
             all = Self.listVisibleWindows()
         }
         let windows = all.filter { Fuzzy.score(query.text, [$0.appName, $0.title]) != nil }
-        captureThumbnails(windows.map(\.id))
         return [Section("Windows", windows.map(item))]
     }
+
+    override func panelWillOpen() { scannedAt = .distantPast }
 
     private func rescanIfStale() {
         guard !scanning, Date().timeIntervalSince(scannedAt) > 1 else { return }
@@ -82,6 +85,8 @@ final class WindowSwitcherExtension: Extension {
             let key = { (w: WindowInfo) in "\(w.id)|\(w.title)|\(w.minimized)|\(w.onCurrentSpace)|\(w.appHidden)" }
             let changed = fresh.map(key) != self.cached.map(key)
             self.cached = fresh
+            let missing = fresh.map(\.id).filter { self.thumbnails[$0] == nil }
+            if !missing.isEmpty { self.capture(missing) }
             if changed { self.context.refresh() }
         }
     }
@@ -125,9 +130,6 @@ final class WindowSwitcherExtension: Extension {
             ])
     }
 
-    // MARK: Window discovery
-
-    /// CGWindowList entries for normal-level windows, front to back.
     private static func cgWindows(onScreenOnly: Bool) -> [[String: Any]] {
         let options: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
         let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
@@ -139,7 +141,6 @@ final class WindowSwitcherExtension: Extension {
         return CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
     }
 
-    /// Fallback without Accessibility: only windows on the visible Spaces.
     static func listVisibleWindows() -> [WindowInfo] {
         let me = ProcessInfo.processInfo.processIdentifier
         return cgWindows(onScreenOnly: true).compactMap { d in
@@ -153,9 +154,6 @@ final class WindowSwitcherExtension: Extension {
         }
     }
 
-    /// Real windows of every regular app on every Space, most recently used first.
-    /// The Accessibility API only reports windows on the current Space, so other Spaces are found by
-    /// enumerating the app's AX element tokens (the technique AltTab uses).
     static func scanAllSpaces() async -> [WindowInfo] {
         let me = ProcessInfo.processInfo.processIdentifier
         let apps = NSWorkspace.shared.runningApplications
@@ -177,7 +175,6 @@ final class WindowSwitcherExtension: Extension {
                         let minimized = (AXRemote.attribute(ax, kAXMinimizedAttribute) as? Bool) ?? false
                         let onScreen = d[kCGWindowIsOnscreen as String] as? Bool ?? false
                         let title = AXRemote.attribute(ax, kAXTitleAttribute) as? String ?? ""
-                        // Untitled windows that are neither visible nor minimized are hidden helpers, not user windows.
                         if title.isEmpty && !onScreen && !minimized { return nil }
                         return WindowInfo(id: id, pid: app.pid, appName: app.name, title: title, bounds: bounds(d), ax: ax,
                                           onCurrentSpace: onScreen, minimized: minimized, appHidden: app.hidden)
@@ -202,18 +199,16 @@ final class WindowSwitcherExtension: Extension {
         if w.appHidden { app?.unhide() }
         let ax = axWindow(for: w)
         if let ax, w.minimized { AXUIElementSetAttributeValue(ax, kAXMinimizedAttribute as CFString, kCFBooleanFalse) }
-        // Raise first: activating then switches to the Space that holds the now-main window.
         if let ax { AX.raise(ax) }
         app?.activate()
         if let ax { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { AX.raise(ax) } }
     }
 
     private func captureThumbnails(_ ids: [CGWindowID]) {
-        // Only stale ones: the refresh below re-runs search, which must not capture again.
-        let ids = ids.filter { Date().timeIntervalSince(capturedAt[$0] ?? .distantPast) > 3 }
-        guard !ids.isEmpty, CGPreflightScreenCaptureAccess() else { return }
-        ids.forEach { capturedAt[$0] = Date() }
+        guard !ids.isEmpty, !capturing, CGPreflightScreenCaptureAccess() else { return }
+        capturing = true
         Task { [weak self] in
+            defer { self?.capturing = false }
             guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else { return }
             var changed = false
             for id in ids.prefix(18) {
@@ -239,7 +234,6 @@ private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePo
 @_silgen_name("_AXUIElementCreateWithRemoteToken")
 private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXUIElement>?
 
-/// Accessibility helpers that reach windows on other Spaces. Uses two private but long-stable AX calls.
 enum AXRemote {
     static func attribute(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
@@ -252,7 +246,6 @@ enum AXRemote {
         return _AXUIElementGetWindow(e, &id) == .success && id != 0 ? id : nil
     }
 
-    /// Standard windows and dialogs of `pid` on all Spaces, deduplicated by window id.
     static func windows(pid: pid_t, budget: TimeInterval = 0.15) -> [AXUIElement] {
         var result: [CGWindowID: AXUIElement] = [:]
         let isWindow = { (e: AXUIElement) -> Bool in
@@ -262,7 +255,6 @@ enum AXRemote {
         for e in AX.windows(pid: pid) where isWindow(e) {
             if let id = windowID(e) { result[id] = e }
         }
-        // Token layout: pid (4 bytes), 0 (4), "coco" (4), element id (8).
         var token = Data(count: 20)
         withUnsafeBytes(of: pid) { token.replaceSubrange(0..<4, with: $0) }
         withUnsafeBytes(of: UInt32(0x636f636f)) { token.replaceSubrange(8..<12, with: $0) }

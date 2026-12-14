@@ -37,4 +37,35 @@ struct SettingsTests {
         s.betaUpdates = true
         #expect(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)) == s)
     }
+
+    @Test func shortSummaryEmpty() {
+        #expect(shortSummary(ExtensionPermissions()) == "No access")
+    }
+
+    @Test func shortSummaryNetworkAndFolder() throws {
+        var p = ExtensionPermissions()
+        p.network = .hosts(["api.example.com"])
+        p.read = [try ExtensionPermissions.folder("~/Downloads")]
+        #expect(shortSummary(p) == "Network · Downloads")
+    }
+
+    @Test func shortSummaryCapsAtThree() throws {
+        var p = ExtensionPermissions()
+        p.network = .any
+        p.subprocesses = true
+        p.open = true
+        p.read = [try ExtensionPermissions.folder("~/Downloads")]
+        p.background = true
+        #expect(shortSummary(p) == "Network · Programs · Open +2")
+    }
+
+    @MainActor
+    @Test func revokeThenAsk() {
+        let store = ApprovalStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("revoke-\(UUID().uuidString).json"))
+        var p = ExtensionPermissions()
+        p.open = true
+        store.approve(id: "x", fingerprint: "f", permissions: p)
+        store.revoke(id: "x")
+        #expect(store.decide(id: "x", fingerprint: "f", requested: p) == .ask(new: p, keep: nil, isUpdate: false))
+    }
 }

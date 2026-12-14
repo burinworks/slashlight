@@ -2,16 +2,11 @@ import AppKit
 import SwiftUI
 import SlashlightKit
 
-/// A built-in screen that shows a live AppKit view (a terminal, a text editor) in place of the result list.
-/// It is attached to an ordinary `ListView`, so it rides the normal screen stack (push, pop, ⌫).
-/// Host-only: external extensions cannot create these.
 @MainActor
 final class EmbeddedScreen {
     let view: NSView
-    /// The view that should receive typing (e.g. the text view inside a scroll view).
     let focus: NSView
     let height: CGFloat
-    /// Return true when the key was handled; anything else is delivered to `focus`.
     let handleKey: (NSEvent, PaletteModel) -> Bool
     let hints: () -> [PaletteModel.Hint]
 
@@ -27,13 +22,11 @@ final class EmbeddedScreen {
 
     private static let table = NSMapTable<ListView, EmbeddedScreen>.weakToStrongObjects()
 
-    /// Makes `list` show this screen's view instead of its results.
     func attach(to list: ListView) { Self.table.setObject(self, forKey: list) }
 
     static func of(_ list: ListView?) -> EmbeddedScreen? { list.flatMap { table.object(forKey: $0) } }
 }
 
-/// Hosts an existing NSView inside SwiftUI without recreating it, so a terminal keeps its state between visits.
 struct EmbeddedHost: NSViewRepresentable {
     let view: NSView
 
@@ -61,7 +54,6 @@ struct EmbeddedHost: NSViewRepresentable {
     }
 }
 
-/// Multi-line text editor screen (snippets). ⌘↵ saves, Esc goes back without saving.
 enum TextEditorScreen {
     @MainActor
     static func make(title: String, icon: Icon, text: String, placeholder: String,

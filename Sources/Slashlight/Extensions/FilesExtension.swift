@@ -1,13 +1,21 @@
 import AppKit
 import SlashlightKit
 
-/// File search through the Spotlight index (`NSMetadataQuery`), part of default search.
 final class FilesExtension: Extension {
     override var manifest: Manifest {
         Manifest(id: "files", title: "Files", subtitle: "Search files in your home folder", icon: .symbol("doc.text.magnifyingglass"))
     }
 
     override var triggers: [Trigger] { [.defaultSearch, .command("files")] }
+
+    override var hotkeys: [HotkeyAction] {
+        [
+         .itemAction("copy-path", title: "Copy Path", default: Shortcut("c", [.command, .shift])),
+         .itemAction("copy-file", title: "Copy File", default: Shortcut("c", [.command, .option])),
+         .itemAction("open-in-terminal", title: "Open in Terminal", default: Shortcut("t", [.command])),
+         .itemAction("move-to-trash", title: "Move to Trash", default: Shortcut("delete", [.command])),
+        ]
+    }
 
     override func rootView() -> ListView? {
         ListView(title: manifest.title, icon: manifest.icon, placeholder: "Search files…",
@@ -17,7 +25,7 @@ final class FilesExtension: Extension {
     override func search(_ query: Query) async throws -> [Section] {
         let text = query.text.trimmingCharacters(in: .whitespaces)
         guard text.count >= 2 else { return [] }
-        try await Task.sleep(nanoseconds: 120_000_000) // debounce; throws if a newer keystroke cancelled us
+        try await Task.sleep(nanoseconds: 120_000_000)
 
         let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "*", with: "\\*")
             .replacingOccurrences(of: "?", with: "\\?")
@@ -31,7 +39,6 @@ final class FilesExtension: Extension {
         let limit = query.mode == .scoped ? 60 : 8
         let found = await MetadataSearch.run(NSCompoundPredicate(andPredicateWithSubpredicates: predicates), limit: limit * 8)
         try Task.checkCancellation()
-        // Drop dependency and cache folders, then put name matches that start with the query first.
         let urls = found
             .filter { url in !Self.noise.contains { url.path.contains($0) } }
             .enumerated()
@@ -87,7 +94,6 @@ final class FilesExtension: Extension {
 
 @MainActor
 enum MetadataSearch {
-    /// One-shot Spotlight query over the home folder, most recently used first.
     static func run(_ predicate: NSPredicate, limit: Int) async -> [URL] {
         let query = NSMetadataQuery()
         query.predicate = predicate

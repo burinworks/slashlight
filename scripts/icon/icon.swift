@@ -1,4 +1,3 @@
-// Draws the app icon and writes Resources/AppIcon.icns. Run: swift scripts/icon/icon.swift
 import AppKit
 
 func draw(_ px: Int) -> NSBitmapImageRep {
@@ -8,7 +7,6 @@ func draw(_ px: Int) -> NSBitmapImageRep {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 
-    // macOS icon grid: an 824-point rounded square centred in 1024, with room for the shadow.
     let tile = NSRect(x: 100, y: 100, width: 824, height: 824)
     let shape = NSBezierPath(roundedRect: tile, xRadius: 185, yRadius: 185)
     NSGraphicsContext.saveGraphicsState()
@@ -25,11 +23,9 @@ func draw(_ px: Int) -> NSBitmapImageRep {
     shape.addClip()
     NSGradient(colors: [NSColor(red: 0.20, green: 0.17, blue: 0.42, alpha: 1), NSColor(red: 0.05, green: 0.05, blue: 0.10, alpha: 1)])!
         .draw(in: tile, angle: -90)
-    // A soft light behind the slash.
     NSGradient(colors: [NSColor(red: 0.55, green: 0.62, blue: 1, alpha: 0.55), NSColor(red: 0.55, green: 0.62, blue: 1, alpha: 0)])!
         .draw(fromCenter: NSPoint(x: 512, y: 560), radius: 0, toCenter: NSPoint(x: 512, y: 560), radius: 420, options: [])
 
-    // The slash.
     let slash = NSBezierPath()
     slash.move(to: NSPoint(x: 400, y: 260))
     slash.line(to: NSPoint(x: 624, y: 764))

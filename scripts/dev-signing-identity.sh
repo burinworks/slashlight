@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Creates a self-signed "Slashlight Dev" code-signing identity in your login keychain (run once).
-# Ad-hoc signatures change on every build, so macOS forgets the Accessibility and Screen Recording
-# grants after each rebuild. With a stable identity, scripts/build-app.sh signs every build the same
-# way and the grants survive rebuilds.
 set -euo pipefail
 NAME="Slashlight Dev"
 if security find-identity -p codesigning | grep -q "\"$NAME\""; then

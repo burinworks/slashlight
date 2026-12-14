@@ -6,7 +6,6 @@ enum OnboardingStep: Int, CaseIterable {
     case welcome, hotkey, search, extensions, permissions, done
 }
 
-/// The welcome tour: opens by itself on first launch, and again from the menu bar icon or Settings → About.
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     static let shared = OnboardingWindowController()
@@ -15,7 +14,6 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var model: OnboardingModel?
 
-    /// `still` freezes every animation at its resting frame and saves nothing; used by `--snapshot-onboarding`.
     func show(step: OnboardingStep = .welcome, still: Bool = false) {
         if let model {
             model.go(to: step)
@@ -35,7 +33,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             let hosting = NSHostingView(rootView: OnboardingView(model: model))
             hosting.sizingOptions = []
             w.contentView = hosting
-            w.setFrame(NSRect(origin: .zero, size: Self.size), display: false) // the content runs under the title bar
+            w.setFrame(NSRect(origin: .zero, size: Self.size), display: false)
             w.center()
             window = w
             self.model = model
@@ -57,7 +55,6 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Closing early counts as done too: the tour never comes back by itself.
         if model?.still == false, !Host.shared.settings.onboardingCompleted {
             Host.shared.update { $0.onboardingCompleted = true }
         }
@@ -69,7 +66,6 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 @MainActor
 final class OnboardingModel: ObservableObject {
     @Published private(set) var step: OnboardingStep
-    /// Direction of the last step change, for the slide transition.
     @Published private(set) var forward = true
     @Published private(set) var hotkey: String
     @Published private(set) var permissions: [Permission: Bool] = [:]
@@ -83,7 +79,6 @@ final class OnboardingModel: ObservableObject {
         self.still = still
         hotkey = Host.shared.settings.hotkey
         refresh()
-        // Permissions and the Spotlight shortcut change in System Settings; poll so the tour reflects them live.
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -103,7 +98,6 @@ final class OnboardingModel: ObservableObject {
 
     func go(to target: OnboardingStep) {
         guard target != step else { return }
-        // Set the direction first so the outgoing step already carries the matching transition.
         forward = target.rawValue > step.rawValue
         DispatchQueue.main.async {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) { self.step = target }
@@ -122,21 +116,18 @@ final class OnboardingModel: ObservableObject {
         let owned = SpotlightShortcut.ownsCommandSpace
         if owned != spotlightOwnsCommandSpace {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { spotlightOwnsCommandSpace = owned }
-            // Spotlight let go of ⌘Space: claim it now instead of on the next launch.
             if !owned, !still, hotkey == "cmd+space" { Host.shared.registerHotkeys() }
         }
     }
 }
 
-/// macOS keeps its own shortcuts in `com.apple.symbolichotkeys`; 64 is "Show Spotlight search".
 enum SpotlightShortcut {
     static var ownsCommandSpace: Bool {
         let domain = "com.apple.symbolichotkeys" as CFString
         CFPreferencesAppSynchronize(domain)
         guard let all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, domain) as? [String: Any],
-              let entry = all["64"] as? [String: Any] else { return true } // never touched: the macOS default, on
+              let entry = all["64"] as? [String: Any] else { return true }
         guard (entry["enabled"] as? Bool) ?? true else { return false }
-        // parameters = [character, key code, modifier mask]; 49 is Space, 1 << 20 is ⌘.
         guard let params = (entry["value"] as? [String: Any])?["parameters"] as? [Int], params.count == 3 else { return true }
         return params[1] == 49 && params[2] == 1 << 20
     }

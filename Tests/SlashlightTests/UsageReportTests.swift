@@ -9,7 +9,6 @@ struct UsageReportTests {
         c.timeZone = TimeZone(identifier: "UTC")!
         return c
     }()
-    // Thursday 30 Oct 2026, 15:00 UTC.
     private let now = Date(timeIntervalSince1970: 1_793_372_400)
 
     private func at(daysAgo: Int, hour: Int) -> Date {
@@ -87,7 +86,6 @@ struct UsageReportTests {
         #expect(r.hourly[14] == 2)
         #expect(r.firstResultShare == 0.75)
         #expect(r.keyboardShare == 0.75)
-        // Latencies over a minute (panel left open) are ignored.
         #expect(r.medianLatency == 1000)
     }
 }
