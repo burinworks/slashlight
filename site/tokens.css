@@ -20,7 +20,6 @@
   --radius-card: 0; --radius-pill: 2px; --rule-hair: 1px; --rule-bar: 2px; --shadow-card: none;
   --tracking-display: -0.02em; --display-weight: 600;
 }
-/* palette by request: ultramarine ground in three steps, chalk in two, one acid yellow */
 :root {
   color-scheme: dark;
   --color-paper: oklch(15% 0.06 275); --color-paper-2: oklch(24% 0.11 272); --color-paper-3: oklch(37% 0.17 270);
