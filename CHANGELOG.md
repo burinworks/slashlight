@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Apple logo glyph from the emoji picker.
 
 ### Fixed
+- Editing `VERSION` to start a new line (say `1.0.0`) no longer numbers the betas before it `v1.0.1` and the next stable `v1.1.0`: betas stay on the current line until `v1.0.0` ships.
 - Test and local builds show their Dock badge (TEST, DEV) on every launch, not only sometimes.
 
 ## [0.4.3] - 2026-11-16

@@ -80,8 +80,8 @@ feature branch ──PR──▶ test ──promote──▶ beta ──promote�
 | Branch | Who gets it | Merging into it |
 |---|---|---|
 | `test` | CI artifacts only | PRs from feature branches, squash or rebase |
-| `beta` | Beta testers: a pre-release `vX.Y.Z-beta.N` on every push | Promotion PR from `test`, merge commit |
-| `main` | Everyone: stable `vX.Y.Z` | Promotion PR from `beta`, merge commit |
+| `beta` | Beta testers: a pre-release `vX.Y.Z` (never ending in `.0`) on every push | Promotion PR from `test`, merge commit |
+| `main` | Everyone: stable `vX.Y.0` | Promotion PR from `beta`, merge commit |
 
 All three need a PR, signed commits and a passing **Build & test** check, and can't be force-pushed or deleted. Promotions use merge commits so the branches keep sharing history and never conflict.
 
@@ -123,7 +123,7 @@ Versions are **CORE.STABLE.MINOR**, and CI picks them (`scripts/next-version.sh`
 
 - every promotion to `beta` adds one to MINOR: `v0.4.1`, `v0.4.2`…
 - every promotion to `main` adds one to STABLE and resets MINOR: `v0.5.0`. A stable release always ends in `.0`, a beta never does.
-- CORE changes only when you edit `VERSION` (say to `1.0.0`): the next stable release is then `v1.0.0`, the next beta `v1.0.1`. `VERSION` is a floor; its last number is ignored.
+- CORE changes only when you edit `VERSION` (say to `1.0.0`): the next stable release is then `v1.0.0`. Betas promoted before it stay on the current line (`v0.5.3`, `v0.5.4`), and the first beta after it is `v1.0.1`. `VERSION` is a floor; its last number is ignored.
 
 1. Promote `test → beta` (Actions → **Promote**). The push to `beta` publishes the next beta for beta testers. A promotion with nothing new since the last release publishes nothing.
 2. Promote `beta → main`. The release workflow waits for your approval in the `stable` environment (Actions → the run → **Review deployments**), then publishes the stable release.
