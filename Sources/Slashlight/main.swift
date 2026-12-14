@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidBecomeActive(_ notification: Notification) { showBadge() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SingleInstance.claim { Host.shared.show() }
         if DevSuite.isActive {
             NSApp.setActivationPolicy(.accessory)
         } else if BuildInfo.isPreview {
