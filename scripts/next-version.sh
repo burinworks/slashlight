@@ -15,7 +15,8 @@ unchanged() { [[ -n "$1" ]] && git diff --quiet "v$1" HEAD; }
 case "$CHANNEL" in
   beta)
     if unchanged "$LATEST"; then echo "::notice::Nothing changed since v$LATEST." >&2; exit 0; fi
-    echo "v$X.$Y.$((Z + 1))"
+    IFS=. read -r BX BY BZ <<<"${LATEST:-0.0.0}"
+    echo "v$BX.$BY.$((BZ + 1))"
     ;;
   stable)
     if unchanged "$LATEST_STABLE"; then echo "::notice::Nothing changed since v$LATEST_STABLE." >&2; exit 0; fi
