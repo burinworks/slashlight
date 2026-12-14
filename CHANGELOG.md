@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - A script command that fails without network access offers **Allow Network for This Script**.
 - Extension Store (`/store`): browse, install, update and uninstall community extensions from the signed catalog at `burinworks/slashlight-extensions`. Downloads are checked against the catalog's SHA-256 and permissions; updates are never automatic. Settings → Extensions shows "From the catalog · v1.2.0" and an **Update** button.
 - `slashlight-catalog`: the command-line tool the catalog's CI uses to lint, build, pack, diff and sign extensions.
+- `skills/slashlight-extensions`: an agent skill on building, testing and publishing extensions. Install it with `npx skills add burinworks/slashlight --skill slashlight-extensions`.
 
 ### Changed
 - An extension's own folder is read-only to it; it keeps writing its data folder and temp folder.

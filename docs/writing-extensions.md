@@ -231,6 +231,7 @@ for line in sys.stdin:
 - **Make ids stable.** `run` requests name the item by `id`, so an id must still mean the same item after a refresh.
 - **Test without the app.** Pipe requests in:
   ```bash
-  printf '%s\n' '{"type":"hello","id":1}' '{"type":"search","id":2,"query":"x","mode":"scoped"}' | ./your-extension
+  (printf '%s\n' '{"type":"hello","id":1}' '{"type":"search","id":2,"query":"x","mode":"scoped"}'; sleep 1) | ./your-extension
   ```
+  Keep the `sleep`: an SDK extension exits as soon as stdin closes, so without it the process quits before it answers.
 - **Share it.** Open a PR that adds your extension's folder to `extensions/` in the [catalog repo](https://github.com/burinworks/slashlight-extensions): its source, `manifest.json` and a `catalog.json` with `version`, `author` and `build`. [CONTRIBUTING](https://github.com/burinworks/slashlight-extensions/blob/main/CONTRIBUTING.md) explains the layout and the review rules. CI builds it from source, and after review it shows up in `/store`. Check it locally first with `swift run slashlight-catalog lint <folder>` and `swift run slashlight-catalog build <folder> <out>` from this repo.

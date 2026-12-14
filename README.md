@@ -114,6 +114,7 @@ Type `/store` to browse community extensions. Each one shows what it may access 
 
 - [Writing extensions](docs/writing-extensions.md): a step-by-step guide
 - [Extension protocol](docs/extension-protocol.md): the JSON wire format, for Python, Node, Go or Rust extensions
+- An agent skill that teaches your coding agent to build extensions: `npx skills add burinworks/slashlight --skill slashlight-extensions`
 - [Examples/HelloExtension](Examples/HelloExtension): a complete working example
 
 ## How it works
