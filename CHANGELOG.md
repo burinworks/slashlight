@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Apple logo glyph from the emoji picker.
 
 ### Fixed
+- `/store`, `/snippets`, `/clipboard` and every other extension's `/name` open that extension. Before, the panel only searched your commands, so `/store` showed Restore.
 - Editing `VERSION` to start a new line (say `1.0.0`) no longer numbers the betas before it `v1.0.1` and the next stable `v1.1.0`: betas stay on the current line until `v1.0.0` ships.
 - Test and local builds show their Dock badge (TEST, DEV) on every launch, not only sometimes.
 
