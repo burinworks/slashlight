@@ -156,10 +156,10 @@ The app binary accepts flags that render without user interaction. They are used
 | Branch | Channel | Release |
 |---|---|---|
 | `test` | Newest work | None; CI artifacts only |
-| `beta` | Beta testers | Pre-release `vX.Y.Z-beta.N`, appcast channel `beta` |
-| `main` | Stable | `vX.Y.Z` once per `VERSION`, after a maintainer approves the `stable` environment |
+| `beta` | Beta testers | Pre-release `vCORE.STABLE.MINOR` with MINOR above 0 (`v0.5.1`, `v0.5.2`…), appcast channel `beta` |
+| `main` | Stable | `vCORE.STABLE.0` (`v0.5.0`, `v0.6.0`…), after a maintainer approves the `stable` environment |
 
-`X.Y.Z` comes from the `VERSION` file; `N` counts up per beta. `CFBundleVersion` is the release workflow's run number, so it grows across both channels and Sparkle can compare any two builds.
+CI picks the tag (`scripts/next-version.sh`): `VERSION` sets CORE, each promotion to `beta` adds one to MINOR, and each promotion to `main` adds one to STABLE and resets MINOR. `CFBundleVersion` is the build number from `scripts/build-number.sh`, the length of `test`'s first-parent history. A stable release keeps the build number of the beta it was promoted from, so Sparkle sees them as the same build: a beta tester on `v0.4.9` is not offered `v0.5.0`, which is the same code, and gets `v0.5.1` next.
 
 ### Updates
 
@@ -167,9 +167,9 @@ The app binary accepts flags that render without user interaction. They are used
 
 There is one appcast, `appcast.xml` on the `gh-pages` branch, served at `https://burinworks.github.io/slashlight/appcast.xml`. Stable items have no channel; beta items carry `<sparkle:channel>beta</sparkle:channel>`, and the updater allows that channel when **Join the beta program** is on. `scripts/appcast.swift` adds each release's item, with the `sparkle:edSignature` from Sparkle's `sign_update`.
 
-The app is ad-hoc signed and not notarized. What that means for updates:
+Releases are signed with one self-signed certificate (see CONTRIBUTING.md → Code-signing certificate) and are not notarized. What that means for updates:
 
-- **Trust comes from EdDSA.** Sparkle rejects an update whose archive signature doesn't match `SUPublicEDKey`. For apps without a Developer ID it checks only that the new app's code signature is valid, not that it matches the old one, so ad-hoc builds update fine.
+- **Trust comes from EdDSA.** Sparkle rejects an update whose archive signature doesn't match `SUPublicEDKey`. For apps without a Developer ID it checks only that the new app's code signature is valid, not that it matches the old one, so these builds update fine.
 - **No Gatekeeper prompt on updates.** Sparkle downloads the update itself and removes the quarantine attribute before installing, so only the first manual install needs `xattr -dr com.apple.quarantine`.
-- **Permissions may need granting again.** An ad-hoc signature's designated requirement is the binary's hash, which changes with every build, so macOS treats the updated app as a new one for Accessibility and Screen Recording.
+- **Permissions survive updates.** Every release is signed with the same certificate, so macOS treats the updated app as the same one for Accessibility and Screen Recording. A build made without the signing secret is ad-hoc signed and loses them.
 - **Losing the private key strands users.** Installed copies trust only the key they shipped with. Back it up.
