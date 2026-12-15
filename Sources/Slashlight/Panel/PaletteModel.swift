@@ -182,8 +182,10 @@ final class PaletteModel: ObservableObject {
                 listCommands(providers, gen: gen, keep: keep)
                 return
             }
-            stream(providers: providers.filter { $0.manifest.id == "commands" }, query: Query(text: cmd, mode: .command),
-                   more: providers.filter { $0.manifest.id != "commands" }, gen: gen, keep: keep)
+            let query = Query(text: cmd, mode: .command)
+            let entries = Self.slashMatches(cmd, in: host.extensions).map { ($0.manifest.id, Section("Extensions", [entryItem($0)])) }
+            let ordered = providers.filter { $0.manifest.id == "commands" } + providers.filter { $0.manifest.id != "commands" }
+            stream([], fixed: entries, after: ordered.map { Job(ext: $0, query: query) }, gen: gen, keep: keep)
             return
         }
 
@@ -355,9 +357,23 @@ final class PaletteModel: ObservableObject {
         isLoading = false
     }
 
-    private func commandName(_ ext: Extension) -> String? {
+    private func commandName(_ ext: Extension) -> String? { Self.commandName(ext) }
+
+    static func commandName(_ ext: Extension) -> String? {
         for case .command(let name) in ext.triggers { return name }
         return nil
+    }
+
+    static func slashMatches(_ text: String, in extensions: [Extension]) -> [Extension] {
+        let word = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !word.isEmpty, !word.contains(" ") else { return [] }
+        return extensions
+            .compactMap { ext -> (String, Extension)? in
+                guard let name = commandName(ext)?.lowercased(), name.hasPrefix(word), ext.rootView() != nil else { return nil }
+                return (name, ext)
+            }
+            .sorted { ($0.0 == word ? 0 : 1, $0.0.count) < ($1.0 == word ? 0 : 1, $1.0.count) }
+            .map(\.1)
     }
 
     private func entryItem(_ ext: Extension, idPrefix: String = "") -> Item {
