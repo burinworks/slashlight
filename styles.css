@@ -1,13 +1,3 @@
-/* Hallmark · shape: Conversational FAQ · genre: editorial · theme: Almanac (deal 2/3, seed marketing-slashlight-open-source-native-5e4f·dbeeed5d·2026-12-14·r1) · job: try · draw: 8d15f5
- * hero: Ledge (swapped from Corridor) · nav: search-led bar · footer: index columns under a mast (by request) · imagery: screenshots 2 (--snapshot) · signature: the real panel answering 5 km in mi, afloat in a lit ultramarine field
- * axes: dark/grotesk-sans/chromatic-yellow (palette by request) · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, the lit field and the ghost screen are two depth moves; kept both because the user asked for depth, cut a grid texture */
-/* Hallmark · waive 29 · light falloff sits only in the dark fields (agents included), never behind a control · the user asked for depth by name after calling flat palettes generic */
-/* Hallmark · waive 77 · the FAQ rows span eight columns beside three giant letters · the user asked for FAQ set huge into the background */
-/* Hallmark · answered F4 · the chalk fill marks the selected carousel tab, a state and not a second action; the one filled action stays the yellow download */
-/* Hallmark · answered F24 · the raised panel carries one layered shadow and a glint edge, the depth the user asked for */
-/* Hallmark · dismissed 42 · the footer is index columns under a mast because the user asked for a bigger footer with more links */
-/* Hallmark · dismissed 58 · the window holds the Swift sample, whose code lines count as words */
 @import url("./tokens.css");
 @import url("./base.css");
 
