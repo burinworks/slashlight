@@ -20,7 +20,7 @@ In scope:
 - `SlashlightKit` and `SlashlightSDK`;
 - the release workflow.
 
-External extensions and Raycast script commands run as your user. They do **not** get the Accessibility, Screen Recording or Automation access you gave Slashlight (macOS asks you separately if they want it), they don't see your shell's environment variables, and they can't read files Slashlight has open. They can still read and write your files and use the network, so only install extensions you trust. [Extension permissions](docs/extension-permissions.md) describes the planned sandbox and permission prompts.
+External extensions and Raycast script commands run in a macOS sandbox. They do **not** get the Accessibility, Screen Recording or Automation access you gave Slashlight, they don't see your shell's environment variables, and they can't read files Slashlight has open. By default they reach no network and no folder in your home folder except their own. Each one lists what it needs (network hosts, folders, running other programs), and Slashlight shows you that list before the first run and again when an update asks for more. An extension you allow can still misuse what you allowed, so only approve permissions that make sense for what it does. [Extension permissions](docs/extension-permissions.md) describes each permission and how it is enforced. A way out of the sandbox, or past the permission prompt, is a vulnerability: please report it.
 
 ## How the project checks itself
 

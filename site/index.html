@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slashlight, a keyboard-first launcher for macOS</title>
+<meta name="description" content="Slashlight is an open-source, native launcher for macOS: apps, files, windows, a calculator, snippets and terminal tabs behind one shortcut.">
+<link rel="canonical" href="https://burinworks.github.io/slashlight/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slashlight">
+<meta property="og:url" content="https://burinworks.github.io/slashlight/">
+<meta property="og:title" content="Slashlight, a keyboard-first launcher for macOS">
+<meta property="og:description" content="An open-source, native launcher for macOS: apps, files, windows, a calculator, snippets and terminal tabs behind one shortcut.">
+<meta property="og:image" content="https://burinworks.github.io/slashlight/images/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Slashlight home screen in dark mode">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#141416">
+<link rel="icon" href="images/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__row">
+    <a class="brand" href="#main" aria-label="Slashlight, home"><img src="images/icon.png" width="96" height="96" alt="">Slashlight</a>
+    <ul class="nav__links">
+      <li><a href="https://github.com/burinworks/slashlight/blob/main/docs/user-guide.md">User guide</a></li>
+      <li><a href="https://github.com/burinworks/slashlight">GitHub</a></li>
+      <li><a class="btn btn--s" href="https://github.com/burinworks/slashlight/releases">Download</a></li>
+    </ul>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" data-hero>
+    <div class="container hero__inner">
+      <div class="stage">
+        <figure class="shot shot--back" data-slot="hero-back" data-kind="product" data-alt="The Slashlight home screen in dark mode" aria-hidden="true">
+          <img src="images/home.png" width="1440" height="1062" alt="">
+        </figure>
+        <figure class="shot shot--front crop" data-slot="hero" data-kind="product" data-alt="The Slashlight panel converting 5 km to miles">
+          <img src="images/calc.png" width="1440" height="578" alt="The Slashlight panel with 5 km in mi typed, showing 3.10686 mi" fetchpriority="high">
+        </figure>
+      </div>
+      <div class="hero__base">
+        <h1>Your Mac, one shortcut away.</h1>
+        <div class="hero__say">
+          <p class="lead">An open-source, native launcher for macOS, built to be extended.</p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/burinworks/slashlight/releases">Download for macOS</a>
+            <a class="btn btn--quiet" href="https://github.com/burinworks/slashlight">View the source</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section moments" aria-labelledby="moments-h">
+    <div class="container moments__grid">
+      <figure class="pin" data-pin data-kind="product" aria-hidden="true">
+        <img class="is-on" src="images/commands.png" width="1440" height="1006" alt="" loading="lazy">
+        <img src="images/terminal.png" width="1440" height="366" alt="" loading="lazy">
+        <img src="images/math.png" width="1440" height="578" alt="" loading="lazy">
+        <img src="images/system.png" width="1440" height="1062" alt="" loading="lazy">
+      </figure>
+      <div class="moments__list">
+        <h2 id="moments-h">Slash for commands, &gt; for terminal.</h2>
+        <article class="moment" data-moment>
+          <h3>A slash for commands</h3>
+          <p>Shell scripts, quicklinks, Shortcuts, HTTP calls and AppleScript, the last one you ran first.</p>
+          <figure class="crop crop--tall" data-kind="product"><img src="images/commands.png" width="1440" height="1006" alt="The panel after typing a slash, listing extensions and their commands" loading="lazy"></figure>
+        </article>
+        <article class="moment" data-moment>
+          <h3>A real terminal inside</h3>
+          <p>Type <kbd>&gt;</kbd> and a command. It keeps running in a tab while you go back to search.</p>
+          <figure class="crop" data-kind="product"><img src="images/terminal.png" width="1440" height="366" alt="The panel offering to run npm run dev in a new terminal tab" loading="lazy"></figure>
+        </article>
+        <article class="moment" data-moment>
+          <h3>Sums as you type</h3>
+          <p>Math, units and live currency rates. <kbd>↵</kbd> copies the answer, <kbd>⌘↵</kbd> pastes it.</p>
+          <figure class="crop" data-kind="product"><img src="images/math.png" width="1440" height="578" alt="The panel answering 15% of 80 with 12" loading="lazy"></figure>
+        </article>
+        <article class="moment" data-moment>
+          <h3>The Mac itself</h3>
+          <p>Lock, sleep, restart, empty the trash or eject every disk without leaving the keyboard.</p>
+          <figure class="crop crop--tall" data-kind="product"><img src="images/system.png" width="1440" height="1062" alt="The System extension listing lock, sleep, restart and more" loading="lazy"></figure>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section--s chalk" aria-labelledby="needs-h">
+    <div class="container">
+      <h2 class="facts__h" id="needs-h">Native, free, no account.</h2>
+      <dl class="facts">
+        <div><dt>Runs on</dt><dd><b>macOS 14 or later</b> Opens on <kbd>⌥&nbsp;Space</kbd>.</dd></div>
+        <div><dt>Built with</dt><dd><b>AppKit and SwiftUI</b> Updates through Sparkle.</dd></div>
+        <div><dt>Your data</dt><dd><b>Stays on your Mac</b> No telemetry.</dd></div>
+        <div><dt>Licence</dt><dd><b>MIT</b> <a class="btn btn--quiet" href="https://github.com/burinworks/slashlight">Open GitHub</a></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section sdk" aria-labelledby="sdk-h">
+    <div class="container sdk__grid">
+      <div class="sdk__say">
+        <h2 id="sdk-h">Built-ins use the same SDK.</h2>
+        <p class="lead">Yours gets the same calls, in any language that prints JSON.</p>
+        <a class="btn btn--quiet" href="https://github.com/burinworks/slashlight/blob/main/docs/writing-extensions.md">Read the extension guide</a>
+      </div>
+      <figure class="code">
+        <figcaption>Hello.swift</figcaption>
+<pre tabindex="0"><code>import SlashlightSDK
+
+final class Hello: Extension {
+    override var manifest: Manifest {
+        Manifest(id: "hello", title: "Hello", icon: .symbol("hand.wave"))
+    }
+    override var triggers: [Trigger] { [.commands, .command("hello")] }
+
+    override func search(_ query: Query) async throws -> [Section] {
+        [Section("Hello", [
+            Item(id: "greet", title: "Hello, \(query.text)!",
+                 primary: Action("Say Hello") { .hud("Hello!") }),
+        ])]
+    }
+}
+
+ExtensionRunner.run { Hello() }</code></pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section--s agents" aria-labelledby="agents-h">
+    <div class="container">
+      <div class="agents__head">
+        <h2 id="agents-h">Or let your agent write it.</h2>
+        <p class="lead">One skill teaches a coding agent the SDK, the protocol and the Store.</p>
+      </div>
+      <ul class="agents__row">
+        <li><span class="agent__tile"><svg aria-hidden="true" focusable="false" fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"></path></svg></span><span>Grok</span></li>
+        <li><span class="agent__tile"><svg aria-hidden="true" focusable="false" fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z"></path></svg></span><span>Cursor</span></li>
+        <li class="agent--lead"><span class="agent__tile"><img src="images/agents/claudecode-color.svg" width="24" height="24" alt="" loading="lazy"></span><span>Claude Code</span></li>
+        <li><span class="agent__tile"><img src="images/agents/codex-color.svg" width="24" height="24" alt="" loading="lazy"></span><span>Codex</span></li>
+        <li><span class="agent__tile"><img src="images/agents/antigravity-color.svg" width="24" height="24" alt="" loading="lazy"></span><span>Antigravity</span></li>
+      </ul>
+      <figure class="cmdline">
+        <div class="cmdline__row">
+          <pre tabindex="0"><code id="skill-cmd">npx skills add burinworks/slashlight --skill slashlight-extensions</code></pre>
+          <button class="btn btn--quiet" type="button" data-copy="skill-cmd">Copy</button>
+        </div>
+        <figcaption><span data-copy-status aria-live="polite">Then ask for the extension you want.</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section store" aria-labelledby="store-h">
+    <div class="container">
+      <div class="store__head">
+        <h2 id="store-h">No code? Add it anyway.</h2>
+        <div class="tabs" role="tablist" aria-label="Ways to add something" data-tabs><button type="button" role="tab" id="t-ext" aria-controls="p-ext" aria-selected="true">Extensions</button><button type="button" role="tab" id="t-cmd" aria-controls="p-cmd" aria-selected="false" tabindex="-1">Commands</button><button type="button" role="tab" id="t-scr" aria-controls="p-scr" aria-selected="false" tabindex="-1">Scripts</button></div>
+      </div>
+      <div class="slides" data-slides>
+        <section class="slide" role="tabpanel" id="p-ext" aria-labelledby="t-ext">
+          <figure class="slide__shot" data-kind="product"><img src="images/store.png" width="1440" height="378" alt="The Extension Store listing the Hello extension with its access shown" loading="lazy"></figure>
+          <div class="slide__say">
+            <h3>Install from the Store</h3>
+            <p>Type <kbd>/store</kbd>. See what it may access, press <kbd>↵</kbd>.</p>
+            <a class="btn btn--quiet" href="https://github.com/burinworks/slashlight-extensions">Browse the Store</a>
+          </div>
+        </section>
+        <section class="slide" role="tabpanel" id="p-cmd" aria-labelledby="t-cmd">
+          <figure class="slide__shot" data-kind="product"><img src="images/mycommands.png" width="1440" height="1062" alt="The Commands list with shell, URL, Shortcut and AppleScript examples" loading="lazy"></figure>
+          <div class="slide__say">
+            <h3>Save your own command</h3>
+            <p>A URL, a shell script, a Shortcut or an HTTP call, one line in a JSON file.</p>
+            
+          </div>
+        </section>
+        <section class="slide" role="tabpanel" id="p-scr" aria-labelledby="t-scr">
+          <figure class="slide__shot" data-kind="product"><img src="images/scripts.png" width="1440" height="706" alt="A Raycast-format script command found inside Commands" loading="lazy"></figure>
+          <div class="slide__say">
+            <h3>Drop in a Raycast script</h3>
+            <p>Put it in the folder. Raycast script commands run unchanged.</p>
+            <a class="btn btn--quiet" href="https://github.com/raycast/script-commands">Get Raycast scripts</a>
+          </div>
+        </section>
+      </div>
+      <p class="builtin"><span>Already built in</span> Apps, Files, Calculator, Clipboard, Snippets, Emoji, Window Switcher, Window Layouts, Terminal, System, Insights.</p>
+    </div>
+  </section>
+
+  <section class="section faq" data-ghost="FAQ" aria-labelledby="asks-h">
+    <div class="container asks">
+      <h2 class="visually-hidden" id="asks-h">FAQ</h2>
+      <dl>
+        <div class="ask"><dt>Do my Raycast scripts run?</dt><dd>Yes, unchanged.</dd></div>
+        <div class="ask"><dt>Can a plugin crash it?</dt><dd>No. Each runs as its own process.</dd></div>
+        <div class="ask"><dt>What leaves my Mac?</dt><dd>Update checks and currency rates. <a href="https://github.com/burinworks/slashlight/blob/main/PRIVACY.md">The privacy page lists every request</a>.</dd></div>
+        <div class="ask"><dt>Why the quarantine step?</dt><dd>It is not notarized by Apple yet.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section close" id="download" aria-labelledby="close-h">
+    <div class="container">
+      <div class="head">
+        <h2 id="close-h">Three steps to launch.</h2>
+        <a class="btn" href="https://github.com/burinworks/slashlight/releases">Download for macOS</a>
+      </div>
+      <ol class="install">
+        <li>Download the disk image and drag Slashlight to Applications.</li>
+        <li>Clear the quarantine flag once. <code>xattr -dr com.apple.quarantine /Applications/Slashlight.app</code></li>
+        <li>Open it and press <kbd>⌥&nbsp;Space</kbd>.</li>
+      </ol>
+      <figure class="shot close__shot crop crop--tall" data-kind="product">
+        <img src="images/emoji.png" width="1440" height="1062" alt="The emoji and symbols picker inside the Slashlight panel" loading="lazy">
+      </figure>
+    </div>
+  </section>
+</main>
+<footer class="foot chalk">
+  <div class="container">
+    <div class="foot__top">
+      <p class="foot__mark">Slashlight</p>
+      <a class="btn" href="https://github.com/burinworks/slashlight/releases">Download for macOS</a>
+    </div>
+    <div class="foot__cols">
+      <nav aria-label="App"><h3>App</h3><ul><li><a href="https://github.com/burinworks/slashlight/releases">Releases</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/burinworks/slashlight#roadmap">Roadmap</a></li><li><a href="https://github.com/burinworks/slashlight/issues/new/choose">Report a bug</a></li></ul></nav>
+      <nav aria-label="Guides"><h3>Guides</h3><ul><li><a href="https://github.com/burinworks/slashlight/blob/main/docs/user-guide.md">User guide</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/docs/writing-extensions.md">Extension guide</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/docs/extension-protocol.md">Protocol</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/docs/architecture.md">Architecture</a></li></ul></nav>
+      <nav aria-label="Store"><h3>Store</h3><ul><li><a href="https://github.com/burinworks/slashlight-extensions">Store repo</a></li><li><a href="https://github.com/burinworks/slashlight-extensions/blob/main/CONTRIBUTING.md">Add yours</a></li><li><a href="https://github.com/burinworks/slashlight-extensions/releases">Store releases</a></li><li><a href="https://github.com/burinworks/slashlight/tree/main/Examples/HelloExtension">Hello example</a></li></ul></nav>
+      <nav aria-label="Project"><h3>Project</h3><ul><li><a href="https://github.com/burinworks/slashlight">GitHub</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/SECURITY.md">Security</a></li><li><a href="https://github.com/burinworks/slashlight/blob/main/PRIVACY.md">Privacy</a></li><li><a href="mailto:alex@burinworks.com">Email Alex</a></li></ul></nav>
+    </div>
+    <p class="foot__legal">MIT licensed, © 2026 Alexander Ikonnikov, provided as is. Terminal tabs run on SwiftTerm, updates on Sparkle. Not affiliated with Raycast Technologies Ltd or Apple Inc.; Raycast, Apple, macOS and Spotlight are their trademarks. Agent names and logos belong to their owners.</p>
+  </div>
+</footer>
+<script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });
+requestAnimationFrame(() => document.querySelector('[data-hero]').classList.add('is-in'));
+const pins = document.querySelectorAll('[data-pin] img'), moments = [...document.querySelectorAll('[data-moment]')];
+const mio = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const i = moments.indexOf(e.target); pins.forEach((p, n) => p.classList.toggle('is-on', n === i)); }), { rootMargin: '-45% 0px -45% 0px' });
+moments.forEach((m) => mio.observe(m));
+document.querySelectorAll('[data-copy]').forEach((btn) => {
+  const status = document.querySelector('[data-copy-status]'), rest = status.textContent;
+  btn.addEventListener('click', async () => {
+    const el = document.getElementById(btn.dataset.copy);
+    let ok = false;
+    try { await navigator.clipboard.writeText(el.textContent); ok = true; }
+    catch { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); try { ok = document.execCommand('copy'); } catch {} if (ok) sel.removeAllRanges(); }
+    if (ok) { btn.textContent = 'Copied'; status.textContent = 'Copied. Paste it in your terminal.'; }
+    else status.textContent = 'The command is selected. Press ⌘C to copy it.';
+    setTimeout(() => { btn.textContent = 'Copy'; status.textContent = rest; }, 2500);
+  });
+});
+document.querySelectorAll('[data-tabs]').forEach((list) => {
+  const tabs = [...list.querySelectorAll('[role="tab"]')], panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')));
+  const pick = (i, focus) => { tabs.forEach((t, n) => { t.setAttribute('aria-selected', n === i); t.tabIndex = n === i ? 0 : -1; panels[n].hidden = n !== i; }); if (focus) tabs[i].focus(); };
+  tabs.forEach((t, i) => { t.addEventListener('click', () => pick(i)); t.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length, true); } }); });
+  pick(0);
+});</script>
+</body>
+</html>
