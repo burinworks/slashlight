@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+The stable release of everything in 0.5.1. No changes of its own.
+
+## [0.5.1] - 2026-12-15
+
 ### Added
 - `skills/slashlight-extensions`: an agent skill on building, testing and publishing extensions. Install it with `npx skills add burinworks/slashlight --skill slashlight-extensions`.
 
@@ -182,7 +188,9 @@ Fixes from an internal code audit. No changes you can see in the app.
 ### Added
 - First version: the `Extension` API, the stdio SDK, the panel, and built-ins for apps, files, commands, clipboard, snippets, window layouts and the window switcher.
 
-[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/burinworks/slashlight/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/burinworks/slashlight/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/burinworks/slashlight/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/burinworks/slashlight/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/burinworks/slashlight/compare/v0.4.7...v0.4.8
