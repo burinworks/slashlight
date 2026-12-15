@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- `skills/slashlight-extensions`: an agent skill on building, testing and publishing extensions. Install it with `npx skills add burinworks/slashlight --skill slashlight-extensions`.
+
 ### Fixed
 - Only one Slashlight runs at a time. Opening it again shows the panel of the one already running; opening another copy of the app (a second download, an old copy) quits the one that was running.
 - `/store`, `/snippets`, `/clipboard` and every other extension's `/name` open that extension. Before, the panel only searched your commands, so `/store` showed Restore.
