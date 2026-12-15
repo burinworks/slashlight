@@ -4,3 +4,12 @@ build/
 *.xcodeproj
 .DS_Store
 .claude/worktrees/
+g.sb
+.agents/
+.taste-skill/
+.superpowers/
+site/.hallmark/
+skills-lock.json
+.claude/launch.json
+.claude/skills/hallmark
+.claude/skills/design-taste-frontend
