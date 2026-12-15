@@ -4,6 +4,39 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+The stable release of everything in 0.4.4 to 0.4.9. No changes of its own.
+
+## [0.4.9] - 2026-12-14
+
+### Fixed
+- Editing `VERSION` to start a new line (say `1.0.0`) no longer numbers the betas before it `v1.0.1` and the next stable `v1.1.0`: betas stay on the current line until `v1.0.0` ships.
+
+## [0.4.8] - 2026-12-13
+
+Fixes from an internal code audit. No changes you can see in the app.
+
+## [0.4.7] - 2026-12-13
+
+### Added
+- Extension Store (`/store`): browse, install, update and uninstall community extensions from the signed catalog at `burinworks/slashlight-extensions`. Downloads are checked against the catalog's SHA-256 and permissions; updates are never automatic. Settings → Extensions shows "From the catalog · v1.2.0" and an **Update** button.
+- `slashlight-catalog`: the command-line tool the catalog's CI uses to lint, build, pack, diff and sign extensions.
+
+## [0.4.6] - 2026-12-09
+
+### Added
+- Extensions and script commands ask first. Before an extension's first run, the panel shows what it wants (network, folders, other programs) with the author's reason for each; ↵ allows, esc goes back without deciding, and Don't Allow turns the extension off. An update that asks for more shows only the new lines, and the old grant stays in force until you answer.
+- Settings → Extensions shows what each extension may do ("Network · Downloads") and a **Revoke** button.
+- A network host list is enforced: an extension that lists `api.example.com` reaches only that host, through a local filtering proxy. A program that ignores the proxy gets no network at all.
+- Extensions without `background` stop when the panel closes.
+- A script command that fails without network access offers **Allow Network for This Script**.
+
+### Changed
+- An extension's own folder is read-only to it; it keeps writing its data folder and temp folder.
+
+## [0.4.5] - 2026-11-16
+
 ### Added
 - Settings → About shows the app's own icon, "Made by Alexander Ikonnikov", © and license with a "provided as is" line, and links: GitHub, Report a Bug, Ideas & Questions, Send Feedback (alex@burinworks.com), Security Issue, Privacy, License and **Acknowledgements**, which shows the third-party notices that now ship inside the app.
 - `PRIVACY.md`: every time Slashlight goes on the network, and what stays on your Mac.
@@ -11,25 +44,20 @@ All notable changes to this project are documented here. The format follows [Kee
 - The menu bar menu has **Send Feedback…** and **Report a Bug…**.
 - Finder's Get Info shows "© 2026 Alexander Ikonnikov. MIT License."
 - `scripts/dev-suite.sh`: runs the app on its own in a throwaway folder (no Keychain, hotkeys, clipboard or files of yours) and prints and captures the panel and Settings, so changes can be checked without anyone at the keyboard. `--dump` prints the panel's rows.
-- Extensions and script commands ask first. Before an extension's first run, the panel shows what it wants (network, folders, other programs) with the author's reason for each; ↵ allows, esc goes back without deciding, and Don't Allow turns the extension off. An update that asks for more shows only the new lines, and the old grant stays in force until you answer.
-- Settings → Extensions shows what each extension may do ("Network · Downloads") and a **Revoke** button.
-- A network host list is enforced: an extension that lists `api.example.com` reaches only that host, through a local filtering proxy. A program that ignores the proxy gets no network at all.
-- Extensions without `background` stop when the panel closes.
-- A script command that fails without network access offers **Allow Network for This Script**.
-- Extension Store (`/store`): browse, install, update and uninstall community extensions from the signed catalog at `burinworks/slashlight-extensions`. Downloads are checked against the catalog's SHA-256 and permissions; updates are never automatic. Settings → Extensions shows "From the catalog · v1.2.0" and an **Update** button.
-- `slashlight-catalog`: the command-line tool the catalog's CI uses to lint, build, pack, diff and sign extensions.
 
 ### Changed
-- An extension's own folder is read-only to it; it keeps writing its data folder and temp folder.
 - Files rank well below apps and extensions in the main search: "his" no longer makes `history.js` the Top Hit over Clipboard History.
-- Slashlight Settings shows up when you type "settings" or "preferences" in the search, as a result next to System Settings rather than a `/slashlight-settings` command.
 
 ### Removed
 - The Apple logo glyph from the emoji picker.
 
 ### Fixed
-- Editing `VERSION` to start a new line (say `1.0.0`) no longer numbers the betas before it `v1.0.1` and the next stable `v1.1.0`: betas stay on the current line until `v1.0.0` ships.
 - Test and local builds show their Dock badge (TEST, DEV) on every launch, not only sometimes.
+
+## [0.4.4] - 2026-11-16
+
+### Changed
+- Slashlight Settings shows up when you type "settings" or "preferences" in the search, as a result next to System Settings rather than a `/slashlight-settings` command.
 
 ## [0.4.3] - 2026-11-16
 
@@ -147,6 +175,16 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 - First version: the `Extension` API, the stdio SDK, the panel, and built-ins for apps, files, commands, clipboard, snippets, window layouts and the window switcher.
 
-[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/burinworks/slashlight/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/burinworks/slashlight/releases/tag/v0.1.0
+[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/burinworks/slashlight/compare/v0.4.9...v0.5.0
+[0.4.9]: https://github.com/burinworks/slashlight/compare/v0.4.8...v0.4.9
+[0.4.8]: https://github.com/burinworks/slashlight/compare/v0.4.7...v0.4.8
+[0.4.7]: https://github.com/burinworks/slashlight/compare/v0.4.6...v0.4.7
+[0.4.6]: https://github.com/burinworks/slashlight/compare/v0.4.5...v0.4.6
+[0.4.5]: https://github.com/burinworks/slashlight/compare/v0.4.4...v0.4.5
+[0.4.4]: https://github.com/burinworks/slashlight/compare/v0.4.3...v0.4.4
+[0.4.3]: https://github.com/burinworks/slashlight/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/burinworks/slashlight/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/burinworks/slashlight/compare/v0.4.0-beta.1...v0.4.1
+[0.4.0]: https://github.com/burinworks/slashlight/compare/v0.3.0...v0.4.0-beta.1
+[0.3.0]: https://github.com/burinworks/slashlight/releases/tag/v0.3.0
