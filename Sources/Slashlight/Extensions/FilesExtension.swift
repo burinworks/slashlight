@@ -59,7 +59,7 @@ final class FilesExtension: Extension {
         let path = url.path
         let parent = url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
         return Item(
-            id: path, title: url.lastPathComponent, subtitle: parent, icon: .file(path),
+            id: path, title: url.lastPathComponent, subtitle: parent, icon: .file(path), preview: .file(url),
             primary: Action("Open", icon: .symbol("arrow.up.forward.square")) {
                 NSWorkspace.shared.open(url)
                 return .close

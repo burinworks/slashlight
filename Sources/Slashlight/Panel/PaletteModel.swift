@@ -39,6 +39,7 @@ final class PaletteModel: ObservableObject {
     @Published private(set) var filterIndex = 0
     @Published private(set) var isLoading = false
     @Published private(set) var rootFilters: [String] = []
+    @Published var previewOn = true
 
     var holdModifier: Shortcut.Modifiers?
 
@@ -55,6 +56,17 @@ final class PaletteModel: ObservableObject {
     var isGrid: Bool { if case .grid = currentView?.layout { return true } else { return false } }
     var gridColumns: Int { if case .grid(let c) = currentView?.layout { return c } else { return 1 } }
     var selectedRow: Row? { rows.indices.contains(selection) ? rows[selection] : nil }
+
+    var showsPreview: Bool {
+        guard embedded == nil, !isGrid else { return false }
+        return currentView?.preview != nil || previewOn && rows.contains { $0.item.preview != nil }
+    }
+    var shownPreview: (key: String, content: ItemPreview, fit: Bool)? {
+        guard showsPreview else { return nil }
+        if let p = currentView?.preview { return (p.key, p.content, true) }
+        guard let row = selectedRow, let p = row.item.preview else { return nil }
+        return (row.id, p, false)
+    }
 
     var filters: [String] { currentView?.filters ?? rootFilters }
     var activeFilter: String? {
@@ -530,6 +542,7 @@ final class PaletteModel: ObservableObject {
                             })
             })]
         }
+        if let p = item.actionsPreview ?? item.preview { view.preview = ("menu-\(row.id)", p) }
         actionsMenu = view
         actionsMenuItem = item.title
         push(view, extensionID: row.extensionID)
@@ -588,6 +601,8 @@ final class PaletteModel: ObservableObject {
             move(1)
         case ("return", []), ("enter", []):
             runPrimary()
+        case ("y", [.command]) where rows.contains(where: { $0.item.preview != nil }):
+            previewOn.toggle()
         case ("tab", []):
             if holdModifier != nil || filters.isEmpty { move(1) } else { cycleFilter(1) }
         case ("tab", [.shift]):
@@ -625,6 +640,7 @@ final class PaletteModel: ObservableObject {
             if let p = item.primary { out.append(Hint(keys: "↵", label: p.title)) }
             if let s = item.secondary { out.append(Hint(keys: "⌘↵", label: s.title)) }
             if item.actions.count > 2 { out.append(Hint(keys: "⌘K", label: "Actions")) }
+            if item.preview != nil { out.append(Hint(keys: "⌘Y", label: previewOn ? "Hide Preview" : "Preview")) }
         }
         out.append(Hint(keys: isGrid ? "←→" : "↑↓", label: "Navigate"))
         if let f = activeFilter ?? filters.first { out.append(Hint(keys: "tab", label: f)) }
