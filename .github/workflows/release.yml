@@ -67,7 +67,10 @@ jobs:
           fetch-depth: 0
 
       - name: Build number
-        run: echo "BUILD_NUMBER=$(scripts/build-number.sh)" | tee -a "$GITHUB_ENV"
+        run: |
+          FEED="$RUNNER_TEMP/published-appcast.xml"
+          gh api "repos/$GITHUB_REPOSITORY/contents/appcast.xml?ref=gh-pages" -H "Accept: application/vnd.github.raw" > "$FEED" 2>/dev/null || : > "$FEED"
+          echo "BUILD_NUMBER=$(scripts/build-number.sh "$FEED")" | tee -a "$GITHUB_ENV"
 
       - name: Check update signing keys
         env:
