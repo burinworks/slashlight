@@ -82,6 +82,23 @@ final class PaletteModel: ObservableObject {
         search()
     }
 
+    func resume() {
+        cancelTasks()
+        holdModifier = nil
+        lastMouse = NSEvent.mouseLocation
+        guard let i = stack.indices.first(where: { isStale(stack[$0]) }) else { return refresh() }
+        dropped(stack[i...])
+        stack.removeSubrange(i...)
+        filterIndex = current.filterIndex
+        text = current.text
+        search(selecting: current.selection)
+    }
+
+    private func isStale(_ screen: Screen) -> Bool {
+        guard let view = screen.view, let ext = host.ext(screen.extensionID) as? ExternalExtension else { return false }
+        return ext.isStale(view)
+    }
+
     func open(_ ext: Extension) {
         guard let view = ext.rootView() else { return }
         Recents.record(ext: ext.manifest.id, item: nil, mode: ext.manifest.recents)

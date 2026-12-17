@@ -29,7 +29,10 @@ final class Host {
         for ext in extensions {
             await ext.start(context: HostContext(id: ext.manifest.id, host: self))
         }
+        staleScreens = true
     }
+
+    private var staleScreens = true
 
     private(set) var hotkeyBindings: [HotkeyBinding] = []
     private(set) var failedHotkeys: Set<String> = []
@@ -118,11 +121,12 @@ final class Host {
             let front = NSWorkspace.shared.frontmostApplication
             if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
             for ext in extensions { ext.panelWillOpen() }
-            model.reset()
+            if staleScreens || extensionID != nil { model.reset() } else { model.resume() }
+            staleScreens = false
             UsageStore.shared.panelOpened(extensionID: extensionID)
         }
         if let extensionID, let ext = extensions.first(where: { $0.manifest.id == extensionID }) {
-            model.reset()
+            if isVisible { model.reset() }
             model.open(ext)
         }
         panel.show()

@@ -68,4 +68,14 @@ struct ViewDisposeTests {
         #expect(try await disposes(ext) == "disposes=0")
         await ext.deactivate()
     }
+
+    @Test func stoppingTheProcessMarksPushedScreensStale() async throws {
+        let ext = try await running()
+        let view = try await push(ext)
+        #expect(!ext.isStale(view))
+        await ext.deactivate()
+        #expect(ext.isStale(view))
+        ext.closed(view)
+        #expect(!ext.isStale(view))
+    }
 }
