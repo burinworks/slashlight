@@ -159,7 +159,7 @@ The app binary accepts flags that render without user interaction. They are used
 | `beta` | Beta testers | Pre-release `vCORE.STABLE.MINOR` with MINOR above 0 (`v0.5.1`, `v0.5.2`…), appcast channel `beta` |
 | `main` | Stable | `vCORE.STABLE.0` (`v0.5.0`, `v0.6.0`…), after a maintainer approves the `stable` environment |
 
-CI picks the tag (`scripts/next-version.sh`): `VERSION` sets CORE, each promotion to `beta` adds one to MINOR, and each promotion to `main` adds one to STABLE and resets MINOR. `CFBundleVersion` is the build number from `scripts/build-number.sh`, the length of `test`'s first-parent history. A stable release keeps the build number of the beta it was promoted from, so Sparkle sees them as the same build: a beta tester on `v0.4.9` is not offered `v0.5.0`, which is the same code, and gets `v0.5.1` next.
+CI picks the tag (`scripts/next-version.sh`): `VERSION` sets CORE, each promotion to `beta` adds one to MINOR, and each promotion to `main` adds one to STABLE and resets MINOR. `CFBundleVersion` is the build number from `scripts/build-number.sh`, the length of `test`'s first-parent history. A stable release keeps the build number of the beta it was promoted from, so Sparkle sees them as the same build: a beta tester on `v0.4.9` is not offered `v0.5.0`, which is the same code, and gets `v0.5.1` next. A release whose code differs from that test build, such as a pull request merged straight into `main`, takes one more than the highest build in the published appcast instead, so Sparkle always offers it.
 
 ### Updates
 
