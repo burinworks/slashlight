@@ -208,6 +208,7 @@ final class ClipboardExtension: Extension {
             title: title,
             subtitle: meta.filter { !$0.isEmpty }.joined(separator: " · "),
             icon: icon,
+            actionsPreview: Self.preview(e),
             primary: Action("Copy", icon: .symbol("doc.on.doc")) { [weak self] in
                 self?.promote(e.id)
                 return .hud("Copied")
@@ -245,6 +246,14 @@ final class ClipboardExtension: Extension {
         }
         thumbnails[e.id] = small
         return small
+    }
+
+    static func preview(_ e: ClipEntry) -> ItemPreview? {
+        switch e.kind {
+        case .text, .link: return .text(e.text)
+        case .image: return e.imageData.map(ItemPreview.image)
+        case .files: return e.fileURLs.first.map(ItemPreview.file)
+        }
     }
 
     private static func isImageFile(_ url: URL) -> Bool {

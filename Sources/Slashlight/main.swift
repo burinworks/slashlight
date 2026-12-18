@@ -95,6 +95,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             host.model.runPrimary()
             try? await Task.sleep(nanoseconds: 1_500_000_000)
         }
+        if CommandLine.arguments.contains("--actions") {
+            host.model.showActions()
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        if CommandLine.arguments.contains("--reopen") {
+            host.hide()
+            host.show()
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
         if let session = TerminalManager.shared.sessions.last {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             for line in session.view.visibleRowsText(0..<30) where !line.trimmingCharacters(in: .whitespaces).isEmpty { print("│ " + line) }

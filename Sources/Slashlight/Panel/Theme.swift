@@ -28,6 +28,7 @@ enum Theme {
     static let width: CGFloat = 720
     static let radius: CGFloat = 16
     static let maxListHeight: CGFloat = 430
+    static let previewListWidth: CGFloat = 360
 
     private static func tint(light: CGFloat, dark: CGFloat) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
