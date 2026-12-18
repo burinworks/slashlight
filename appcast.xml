@@ -6,6 +6,16 @@
         <description>Slashlight updates</description>
         <language>en</language>
         <item>
+            <title>Slashlight v0.8.0</title>
+            <pubDate>Fri, 18 Dec 2026 11:20:18 +0000</pubDate>
+            <sparkle:version>57</sparkle:version>
+            <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink>https://github.com/burinworks/slashlight/releases/tag/v0.8.0</sparkle:releaseNotesLink>
+            <sparkle:fullReleaseNotesLink>https://github.com/burinworks/slashlight/releases/tag/v0.8.0</sparkle:fullReleaseNotesLink>
+            <enclosure url="https://github.com/burinworks/slashlight/releases/download/v0.8.0/Slashlight-v0.8.0.dmg" type="application/octet-stream" sparkle:edSignature="VGHmhsDCg1RXHoojQu9wA7VDNhpeCMA8Cn2bqg1N+qL8CWooeRL5R99hLBFI90R62U2uvuwuOATLI5FFTlv7DA==" length="9840841"></enclosure>
+        </item>
+        <item>
             <title>Slashlight v0.7.0</title>
             <pubDate>Thu, 17 Dec 2026 09:32:09 +0000</pubDate>
             <sparkle:version>56</sparkle:version>
