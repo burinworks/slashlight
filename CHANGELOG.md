@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+### Fixed
+- Closing the panel no longer loses your place. Reopen it and you're back in the extension you left, with the same search and selection: open Emoji & Symbols, close the panel, and it's still there next time. An extension's own hotkey still opens that extension fresh. Extensions that only run while the panel is open come back to their first screen.
+
 ## [0.6.0] - 2026-12-15
 
 The stable release of everything in 0.5.1. No changes of its own.
@@ -188,7 +193,8 @@ Fixes from an internal code audit. No changes you can see in the app.
 ### Added
 - First version: the `Extension` API, the stdio SDK, the panel, and built-ins for apps, files, commands, clipboard, snippets, window layouts and the window switcher.
 
-[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/burinworks/slashlight/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/burinworks/slashlight/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/burinworks/slashlight/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/burinworks/slashlight/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/burinworks/slashlight/compare/v0.4.9...v0.5.0

@@ -91,16 +91,31 @@ struct PaletteView: View {
                     .frame(maxWidth: .infinity, minHeight: 56)
             }
         } else {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    content
-                        .padding(8)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+            if model.showsPreview {
+                HStack(spacing: 0) {
+                    list.frame(width: Theme.previewListWidth, height: Theme.maxListHeight)
+                    Rectangle().fill(Theme.divider).frame(width: 1)
+                    Group {
+                        if let p = model.shownPreview { PreviewPane(preview: p.content, key: p.key, fit: p.fit) } else { Theme.detail }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(height: min(max(listHeight, 1), Theme.maxListHeight))
-                .onChange(of: model.selection) { _, new in
-                    if let row = model.rows[safe: new] { proxy.scrollTo(row.id) }
-                }
+                .frame(height: Theme.maxListHeight)
+            } else {
+                list.frame(height: min(max(listHeight, 1), Theme.maxListHeight))
+            }
+        }
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                content
+                    .padding(8)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+            }
+            .onChange(of: model.selection) { _, new in
+                if let row = model.rows[safe: new] { proxy.scrollTo(row.id) }
             }
         }
     }
