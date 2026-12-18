@@ -19,6 +19,21 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
+      - name: Branch flow
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$BASE:$HEAD" in
+            main:beta | main:hotfix/*) ;;
+            beta:test | beta:main) ;;
+            test:beta) ;;
+            main:* | beta:*)
+              echo "::error::A pull request into $BASE must come from $([[ $BASE == main ]] && echo "beta or a hotfix/… branch" || echo "test, or main as a back-merge"). Open it against test (CONTRIBUTING.md → Branches)."
+              exit 1 ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

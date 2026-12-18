@@ -83,7 +83,7 @@ feature branch ──PR──▶ test ──promote──▶ beta ──promote�
 | `beta` | Beta testers: a pre-release `vX.Y.Z` (never ending in `.0`) on every push | Promotion PR from `test`, merge commit |
 | `main` | Everyone: stable `vX.Y.0` | Promotion PR from `beta`, merge commit |
 
-All three need a PR, signed commits and a passing **Build & test** check, and can't be force-pushed or deleted. Promotions use merge commits so the branches keep sharing history and never conflict.
+All three need a PR, signed commits and a passing **Build & test** check, and can't be force-pushed or deleted. Promotions use merge commits so the branches keep sharing history and never conflict. The **Build & test** check fails a pull request into `main` that doesn't come from `beta` or a `hotfix/…` branch, and one into `beta` that doesn't come from `test` or `main`.
 
 To promote, run **Actions → Promote → Run workflow** and pick `test → beta` or `beta → main`. It opens the PR; merge it with **Create a merge commit**. Or from a terminal:
 
