@@ -109,6 +109,9 @@ final class ExternalExtension: Extension {
         if process?.isRunning == true { send(Wire.Request(type: "shutdown", id: 0)) }
         process?.terminate()
         process = nil
+        for id in pushedViews.values { details.removeValue(forKey: id) }
+        staleViews.formUnion(pushedViews.keys)
+        pushedViews.removeAll()
     }
 
     private func consentScreen(_ request: ConsentRequest) -> ListView {
@@ -233,12 +236,16 @@ final class ExternalExtension: Extension {
         return view
     }
 
+    func isStale(_ view: ListView) -> Bool { staleViews.contains(ObjectIdentifier(view)) }
+
     func closed(_ view: ListView) {
+        staleViews.remove(ObjectIdentifier(view))
         guard let id = pushedViews.removeValue(forKey: ObjectIdentifier(view)) else { return }
         dispose(view: id)
     }
 
     private var pushedViews: [ObjectIdentifier: String] = [:]
+    private var staleViews: Set<ObjectIdentifier> = []
 
     private func dispose(view id: String) {
         details.removeValue(forKey: id)

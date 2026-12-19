@@ -39,19 +39,29 @@ public struct Item: Identifiable {
     public var icon: Icon
     public var accessories: [Accessory]
     public var actions: [Action]
+    public var preview: ItemPreview?
+    public var actionsPreview: ItemPreview?
 
     public init(id: String, title: String, subtitle: String? = nil, icon: Icon = .symbol("circle"),
-                accessories: [Accessory] = [], primary: Action, secondary: Action? = nil, more: [Action] = []) {
+                accessories: [Accessory] = [], preview: ItemPreview? = nil, actionsPreview: ItemPreview? = nil, primary: Action, secondary: Action? = nil, more: [Action] = []) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.icon = icon
         self.accessories = accessories
+        self.preview = preview
+        self.actionsPreview = actionsPreview
         self.actions = [primary] + (secondary.map { [$0] } ?? []) + more
     }
 
     public var primary: Action? { actions.first }
     public var secondary: Action? { actions.count > 1 ? actions[1] : nil }
+}
+
+public enum ItemPreview: Sendable {
+    case file(URL)
+    case text(String)
+    case image(Data)
 }
 
 public struct Action {
@@ -175,6 +185,7 @@ public final class ListView {
     public var initialText: String
     public var initialSelection: Int
     public var detail: DetailModel?
+    public var preview: (key: String, content: ItemPreview)?
     public var search: @MainActor (Query) async throws -> [Section]
 
     public init(title: String, icon: Icon = .symbol("list.bullet"), placeholder: String = "Search…",

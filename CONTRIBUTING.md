@@ -23,7 +23,7 @@ Every channel is its own app, so you can always tell which one is running:
 
 The executable, the Settings window, the menu items and the disk image carry the same name. Each channel has its own entries in System Settings → Privacy, its own Keychain key and its own folder in `~/Library/Application Support/` (`Slashlight`, `Slashlight Test`, `Slashlight Dev`), so they can run side by side. Set `CHANNEL=test` to build a test app locally.
 
-**Build numbers.** `CFBundleVersion` is the build number from `scripts/build-number.sh`: the length of `test`'s first-parent history, so every pull request merged into `test` adds one. Beta and stable releases keep the number of the test build they were promoted from, and pull request builds show the number of the `test` they are based on. CI fetches the full history for it.
+**Build numbers.** `CFBundleVersion` is the build number from `scripts/build-number.sh`: the length of `test`'s first-parent history, so every pull request merged into `test` adds one. Beta and stable releases keep the number of the test build they were promoted from, and pull request builds show the number of the `test` they are based on. A release whose code differs from that test build (a pull request merged straight into `main` or `beta`) gets one more than the highest build in the published appcast, because Sparkle offers an update only when its build number is higher. CI fetches the full history for it.
 
 **Reinstalling.** A newly installed copy (a different folder on disk than the one that last ran, other than through an in-app update) shows the welcome tour again. Settings → About → Uninstall, or the menu bar icon's Uninstall item, moves the app to the Trash, resets its permissions and login item, and can delete its data.
 

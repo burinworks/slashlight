@@ -41,6 +41,7 @@ Some keys can't be recorded: the shortcuts macOS has turned on in System Setting
 | ↵ / click | Primary action |
 | ⌘↵ / ⌘-click | Secondary action |
 | ⌘K | All actions of the selected item |
+| ⌘Y | Show or hide the file preview beside the results |
 | Esc | Back one screen; on the main search, close the panel |
 | Tab / ⇧Tab | Cycle filters (by section type, or the screen's own filters) |
 | ⌘1…⌘9 | Run the Nth result |
@@ -56,7 +57,7 @@ Some keys can't be recorded: the shortcuts macOS has turned on in System Setting
 | Extension | ↵ | ⌘↵ |
 |---|---|---|
 | **All Apps**: Tab switches between recently opened, recently added and A–Z | Open | Show in Finder |
-| **Files**: Spotlight index of your home folder | Open | Show in Finder |
+| **Files**: Spotlight index of your home folder; text, code and images preview beside the results | Open | Show in Finder |
 | **Commands**: your `commands.json` and Raycast script commands from `script-commands/` | Run | Copy definition / Open script |
 | **Clipboard History**: text with its formatting, images and files; Tab switches All / Text / Images / Files / Links | Copy and move to top | Paste |
 | **Snippets**: stored on disk; multi-line editor where ⌘↵ saves | Copy | Paste |
@@ -77,6 +78,7 @@ Turn any extension except All Apps on or off in Settings → Extensions.
 
 - Keeps text with all of its formatting, images and files, up to 300 entries. Copying an entry back pastes into Google Docs, Pages or Slack exactly as it was copied. ⌘⇧V pastes plain text.
 - **Images** (Tab) shows large previews; ⌘O opens one in Preview.
+- ⌘K on an entry shows what it holds next to its actions: the text, cut to fit; the image; or the copied file's contents.
 - History is saved between launches, encrypted with a key in your login Keychain. Settings → General → Clipboard History turns this off, sets when entries are forgotten (1, 7 or 30 days, or never) and clears it.
 - Copies from password managers (1Password, Bitwarden and others that mark them as concealed) are never recorded.
 
