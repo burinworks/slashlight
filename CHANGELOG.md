@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- Slashlight now checks for updates every time it starts and every 8 hours while it runs, instead of once a day. When it finds a new version it sends a notification; click it to install. The update window no longer opens by itself.
+
+### Added
+- Settings → General has two new switches: **Automatically check for updates** and **Allow notifications**. They work independently, so you can have quiet background updates, or notifications with no update checks. The welcome tour offers the notifications switch next to the two optional permissions.
+
 ## [0.7.0] - 2026-12-17
 
 ### Fixed

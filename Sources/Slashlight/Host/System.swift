@@ -202,6 +202,8 @@ struct Settings: Codable, Equatable {
     var disabledExtensions: [String] = []
     var autoInstallUpdates: Bool = true
     var betaUpdates: Bool = false
+    var checkForUpdates: Bool = true
+    var notifications: Bool = true
     var onboardingCompleted: Bool = false
     var installMarker: String?
     var updateInstalling: Bool = false
@@ -227,6 +229,8 @@ struct Settings: Codable, Equatable {
         disabledExtensions = try c.decodeIfPresent([String].self, forKey: .disabledExtensions) ?? d.disabledExtensions
         autoInstallUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoInstallUpdates) ?? d.autoInstallUpdates
         betaUpdates = try c.decodeIfPresent(Bool.self, forKey: .betaUpdates) ?? d.betaUpdates
+        checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
+        notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? d.notifications
         onboardingCompleted = try c.decodeIfPresent(Bool.self, forKey: .onboardingCompleted) ?? true
         installMarker = try c.decodeIfPresent(String.self, forKey: .installMarker)
         updateInstalling = try c.decodeIfPresent(Bool.self, forKey: .updateInstalling) ?? false

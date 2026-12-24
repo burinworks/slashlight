@@ -70,6 +70,7 @@ final class OnboardingModel: ObservableObject {
     @Published private(set) var hotkey: String
     @Published private(set) var permissions: [Permission: Bool] = [:]
     @Published private(set) var spotlightOwnsCommandSpace = false
+    @Published private(set) var notificationsOn = false
     let still: Bool
     var onFinish: ((_ openPanel: Bool) -> Void)?
     private var timer: Timer?
@@ -109,7 +110,24 @@ final class OnboardingModel: ObservableObject {
         if !still { Host.shared.update { $0.hotkey = value } }
     }
 
+    func setNotifications(_ on: Bool) {
+        guard !still else { return }
+        Host.shared.update { $0.notifications = on }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { notificationsOn = false }
+        guard on else { return }
+        Task {
+            await Notifications.request()
+            refresh()
+        }
+    }
+
     func refresh() {
+        if !still {
+            Task {
+                let on = Notifications.isOn(setting: Host.shared.settings.notifications, access: await Notifications.access())
+                if on != notificationsOn { withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { notificationsOn = on } }
+            }
+        }
         var p: [Permission: Bool] = [:]
         for perm in [Permission.accessibility, .screenRecording] { p[perm] = Permissions.isGranted(perm) }
         if p != permissions { withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { permissions = p } }

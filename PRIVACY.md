@@ -6,7 +6,7 @@ Slashlight has no account, no analytics and no telemetry, and there is no Slashl
 
 | When | Where to | What it sends |
 |---|---|---|
-| Checking for updates, at most once a day (and when you choose **Check for Updates…**) | The appcast on GitHub Pages: `burinworks.github.io/slashlight/appcast.xml`. Updates download from GitHub Releases. | Your IP address, the app version and the macOS version, as part of the request. Sparkle's system profiling is off. Turn automatic checks off in Settings → General. |
+| Checking for updates, each time the app starts and every 8 hours while it runs (and when you choose **Check for Updates…**) | The appcast on GitHub Pages: `burinworks.github.io/slashlight/appcast.xml`. Updates download from GitHub Releases. | Your IP address, the app version and the macOS version, as part of the request. Sparkle's system profiling is off. Turn automatic checks off in Settings → General. |
 | Converting currencies in the calculator (`100 usd`) | ExchangeRate-API: `open.er-api.com`. Rates are cached on your Mac. | Your IP address only. |
 | Running a web search, a quicklink or a URL command | The site you chose (Google, DuckDuckGo, GitHub…) opens in your browser. | Whatever that link contains, from your browser. |
 | Running a command that uses the network, such as the example `/my-ip` (`api.ipify.org`) or an HTTP command | The address in that command. | What the command sends. |

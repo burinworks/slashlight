@@ -564,7 +564,7 @@ struct PermissionsStep: View {
 
     var body: some View {
         VStack(spacing: 26) {
-            StepHeader(title: "Two optional permissions",
+            StepHeader(title: "Three optional permissions",
                        subtitle: "Slashlight works without them. Each one unlocks a few extras, and you can grant them later in Settings → Permissions.")
             VStack(spacing: 12) {
                 PermissionCard(permission: .accessibility, symbol: "accessibility", tint: .blue,
@@ -575,16 +575,57 @@ struct PermissionsStep: View {
                                detail: "Show window titles in the window switcher (⌥Tab). Slashlight never records your screen.",
                                granted: model.permissions[.screenRecording] ?? false)
                     .appear(0.22)
+                NotificationsCard(on: Binding(get: { model.notificationsOn }, set: { model.setNotifications($0) }))
+                    .appear(0.3)
             }
-            Label("Both are optional. \(Permissions.staleHint)", systemImage: "info.circle")
+            Label("All three are optional. \(Permissions.staleHint)", systemImage: "info.circle")
                 .font(.system(size: 12))
                 .foregroundStyle(Brand.secondary)
                 .multilineTextAlignment(.center)
                 .frame(width: 560)
                 .fixedSize(horizontal: false, vertical: true)
-                .appear(0.3)
+                .appear(0.38)
         }
         .padding(.top, 14)
+    }
+}
+
+private struct NotificationsCard: View {
+    @Binding var on: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "bell.badge")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .background(LinearGradient(colors: [Color.orange.opacity(0.85), .orange], startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("Notifications").font(.system(size: 14, weight: .semibold))
+                    Text("Optional")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Brand.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                Text("Hear about a new version of Slashlight when it's ready.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Brand.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Toggle("Notifications", isOn: $on)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Brand.accent)
+        }
+        .padding(16)
+        .frame(width: 600)
+        .card(radius: 16)
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.green.opacity(on ? 0.45 : 0), lineWidth: 1.5))
     }
 }
 
