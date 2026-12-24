@@ -61,8 +61,10 @@ The [user guide](docs/user-guide.md) has every key and command.
 
 ### Updates
 
-Slashlight updates itself with [Sparkle](https://sparkle-project.org). It checks once a day; **Check for Updates…** is in the menu bar menu and in Settings → General, next to two switches:
+Slashlight updates itself with [Sparkle](https://sparkle-project.org). It checks every time it starts and every 8 hours while it runs, and sends a notification when a new version is found; click the notification to install it. **Check for Updates…** is in the menu bar menu and in Settings → General, next to these switches:
 
+- **Automatically check for updates** turns the background checks off; **Check for Updates…** still works.
+- **Allow notifications** (its own section, also offered in the welcome tour) turns Slashlight's notifications off. With checks on and notifications off, updates still download and install quietly.
 - **Automatically install updates** downloads updates in the background and installs them when you quit.
 - **Join the beta program** also offers beta builds (marked Pre-release on the Releases page). Leaving the beta keeps your current build until a newer stable version ships.
 

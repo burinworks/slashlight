@@ -53,6 +53,7 @@ final class SettingsModel: ObservableObject {
     @Published var settings: Settings
     @Published var permissions: [Permission: Bool] = [:]
     @Published var automation: Permissions.AutomationState = .notAsked
+    @Published var notificationAccess = Notifications.lastAccess
     @Published var loginItem = LoginItem.isEnabled
     @Published var extensionsVersion = 0
     @Published var tab = SettingsTab.general
@@ -77,6 +78,10 @@ final class SettingsModel: ObservableObject {
         if p != permissions { permissions = p }
         let a = Permissions.automation
         if a != automation { automation = a }
+        Task {
+            let n = await Notifications.access()
+            if n != notificationAccess { notificationAccess = n }
+        }
         let spotlight = SpotlightShortcut.ownsCommandSpace
         if spotlight != spotlightOwnsCommandSpace {
             spotlightOwnsCommandSpace = spotlight
@@ -92,6 +97,15 @@ final class SettingsModel: ObservableObject {
             await reload.value
             extensionsVersion += 1
         }
+    }
+
+    var notificationsBinding: Binding<Bool> {
+        Binding(get: { Notifications.isOn(setting: self.settings.notifications, access: self.notificationAccess) },
+                set: { on in
+                    self.update { $0.notifications = on }
+                    guard on else { return }
+                    Task { self.notificationAccess = await Notifications.request() }
+                })
     }
 
     func binding<T>(_ keyPath: WritableKeyPath<Settings, T>) -> Binding<T> {
@@ -257,6 +271,10 @@ private struct GeneralSettings: View {
                 }
             }
             UpdateSettings(model: model)
+            Section("Notifications") {
+                Toggle("Allow notifications", isOn: model.notificationsBinding)
+            }
+            .disabled(!Notifications.isSupported)
             Section("Files") {
                 LabeledContent("Config folder") {
                     Button("Open in Finder") { NSWorkspace.shared.open(Paths.support) }

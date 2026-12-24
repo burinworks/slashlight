@@ -79,7 +79,7 @@ Store data in `context.supportDirectory` (also `$SLASHLIGHT_DATA_DIR` and `suppo
 | `command:x` | `.command("x")` | Never. `x` is another name the extension is found by | |
 | `prefix:!` | `.prefix("!")` | When the text starts with `!`, with the text after it | `prefix` |
 
-The user opens an extension by typing its title or a `command:` name and pressing ↵, not with `/name`. That shows your root screen, whose searches arrive with mode `scoped`. `/` lists only the items that extensions with the `commands` trigger return.
+The user opens an extension by typing its title or a `command:` name and pressing ↵, or with `/name`: in `/` mode, extensions whose first `command:` name starts with the typed word are listed first (exact name on top), then the items that extensions with the `commands` trigger return. An extension only shows up there if it has a root screen. Opening it shows that root screen, whose searches arrive with mode `scoped`.
 
 The host does not filter for you. In `default` and `command` mode, return only items that match the text, or your rows show up for every query. `Fuzzy.score(query, title)` from the SDK returns `nil` for no match and ranks like the built-ins. In `scoped` mode an empty query should return your full list.
 
@@ -201,25 +201,39 @@ Each request should print exactly one JSON line. Keep the `sleep`: an SDK extens
 
 ## One repo for all extensions: the catalog
 
-Every published extension lives in one repository, <https://github.com/burinworks/slashlight-extensions>, one folder each. Users browse and install from it inside the app with the Extension Store (`store`). Nobody publishes a separate repo or a binary: CI builds each extension from the source in that repo, signs the catalog, and the app checks every download against its SHA-256 and permissions.
+Every published extension lives in one repository, <https://github.com/burinworks/slashlight-extensions>, one folder each. Users browse and install from it inside the app with the Extension Store (`/store`). Nobody publishes a separate repo or a binary: CI builds each extension from the source in that repo, signs the catalog, and the app checks every download against its SHA-256 and permissions.
 
 ```
 extensions/<id>/
   manifest.json   # "id" equals the folder name
-  catalog.json    # {"version": "1.0.0", "author": "you", "build": {…}}
+  catalog.json    # {"version": "1.0.0", "author": "you", "owners": ["your-github-login"], "build": {…}}
   …source
 ```
+
+- `<id>` is lowercase letters, digits, `-`, `_` and `.`, starts with a letter or digit, at most 64 characters.
+- `catalog.json` stays in the repo; only `manifest.json` and the built files ship. `version` is `x.y.z`; optional `minAppVersion` is `x.y.z` too. `author` is the display name, at most 80 characters, on one line.
 
 `build` is one of:
 
 | `build` | Folder holds | `exec` |
 |---|---|---|
-| `{"kind": "swiftpm", "product": "hello"}` | A `Package.swift` whose executable product is `hello` | `["./hello"]` |
+| `{"kind": "swiftpm", "product": "hello"}` | A `Package.swift` whose executable product is `hello`. CI runs `swift build -c release --arch arm64 --arch x86_64 --product hello` and ships `manifest.json` plus that binary | `["./hello"]` |
 | `{"kind": "files"}` | Scripts shipped as they are | The interpreter and the script |
 
-To publish:
+### Owners
 
-1. Fork the catalog repo and add `extensions/<id>/`.
+`owners` in `catalog.json` is a list of 1 to 10 GitHub logins: the only people besides a maintainer who may change the extension.
+
+- **New extension:** the PR author must be in `owners`.
+- **Update, rename or removal:** the PR must be opened by someone in `owners` on `main`, or by a maintainer. The list on `main` counts, not the one in the PR, so nobody can add themselves. To add a co-owner or hand the extension over, an owner opens a PR that edits `owners`.
+- **No `owners` key:** only a maintainer can change the extension.
+- The `Owners` check enforces this. It runs `main`'s copy of the workflow, so a PR can't change it. A maintainer still approves every merge, owners' updates included.
+
+If someone asks you to change an extension they don't own, say so before writing the PR: it will fail the check. They can ask an owner to make the change, or to add them to `owners` first.
+
+### Publishing
+
+1. Fork the catalog repo and add `extensions/<id>/`, with your GitHub login in `owners`.
 2. Check it from a checkout of `burinworks/slashlight`:
 
    ```bash
@@ -230,16 +244,31 @@ To publish:
    swift run slashlight-catalog build <path>/extensions/<id> /tmp/out
    ```
 
+   ```bash
+   swift run slashlight-catalog pack /tmp/out/<id> /tmp/<id>.zip
+   ```
+
+   ```bash
+   swift run slashlight-catalog validate /tmp/<id>.zip
+   ```
+
 3. Copy `/tmp/out/<id>` into `~/Library/Application Support/Slashlight/Extensions/` and try it in the app.
-4. Open a PR with that one folder and nothing else. CI posts the permission list, hash and size; a maintainer reviews every line; after the merge it is in the store.
+4. Open a PR and fill in the template's checklist. Two checks run: `Owners`, and `Check extensions` (lint, diff, build, pack, validate). CI posts the permission list and what changed since `main`, the SHA-256 and the size as a PR comment.
+5. A maintainer reviews every line and squash-merges. CI then publishes the extension to the store.
 
-Review rules that reject a PR:
+### Rules that fail the check or the review
 
-- Compiled binaries, archives or build folders (`.build`, `.swiftpm`).
-- A Swift dependency other than `burinworks/slashlight`, a binary target or a build plugin.
-- A permission without a `why`; `network: "any"` without a strong reason.
-- Telemetry, minified or obfuscated code, a file over 1 MB or a folder over 5 MB.
-- An update that does not raise `version` in `catalog.json`.
+- **One extension per PR**, and nothing outside `extensions/<id>/`. Changes to the repo itself (`.github/`, `README.md`, `site/`) go in their own PR.
+- **Any change inside the folder raises `version`** in `catalog.json` above the one on `main`, even a fix or an `owners` edit.
+- **Only owners change an extension** (see [Owners](#owners)).
+- **Every permission has a `why`**; `network: "any"` needs a strong reason.
+- **Rejected content:**
+  - compiled or bundled binaries, archives, build folders (`.build`, `.swiftpm`)
+  - a file over 1 MB or a folder over 5 MB
+  - a Swift dependency other than `burinworks/slashlight`, a binary target or a build plugin
+  - minified or obfuscated code
+  - telemetry or analytics
+  - line breaks, invisible or direction-changing characters in `title`, `subtitle`, `author`, `why` texts and hotkey titles. Limits: title and author 80 characters, subtitle 200
 
 The catalog's `CONTRIBUTING.md` is the authority; read it before opening the PR.
 
