@@ -7,7 +7,9 @@ struct UpdateSettings: View {
 
     var body: some View {
         Section("Updates") {
+            Toggle("Automatically check for updates", isOn: model.binding(\.checkForUpdates))
             Toggle("Automatically install updates", isOn: model.binding(\.autoInstallUpdates))
+                .disabled(!model.settings.checkForUpdates)
             Toggle(isOn: model.binding(\.betaUpdates)) {
                 Text("Join the beta program")
                 Text("Get new features early. Leaving keeps you on the beta until a newer stable version ships.")
